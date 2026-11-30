@@ -43,6 +43,10 @@ The skill will be available next time you start a Claude Code conversation.
 | `css-i18n` | Audit and convert CSS to logical properties for RTL/bidirectional layout support. Library-agnostic — works with Tailwind, CSS Modules, vanilla CSS, CSS-in-JS. |
 | `lovable-i18n` | Single-file i18n skill for the [Lovable](https://lovable.dev) agent (not Claude Code): Lingui + PO setup for both Lovable stacks (Vite SPA and TanStack Start), string wrapping, coding rules in `AGENTS.md`, a GitHub Actions extraction workflow, and Globalize.now connect. Experimental. This copy is canonical, mirrored automatically to [globalize-now/lovable-i18n](https://github.com/globalize-now/lovable-i18n) for import, which takes no direct edits (see the Lovable install note above). |
 
+### MCP flavour (served by the hosted MCP)
+
+The hosted Globalize MCP serves a second set of skills over the Skills over MCP extension, so a client that supports it gets them with nothing to install: `globalize-mcp-guide` (the same journey, connected through MCP instead of the CLI), its per-stack reference packs `globalize-mcp-stack-*`, `globalize-mcp-project-setup` (Workflow setup on MCP tools), and `css-i18n`. They are marked internal, so `npx skills add` doesn't list them. Most of their files are generated from `globalize-guide` — see [`mcp-flavour/README.md`](./mcp-flavour/README.md).
+
 ## MCP server
 
 The skills handle the i18n work inside your codebase. The **Globalize MCP server** is the other half: it connects your agent to the Globalize platform API to create translation projects, add languages, manage glossaries and style guides, connect repositories, and track translation jobs.
