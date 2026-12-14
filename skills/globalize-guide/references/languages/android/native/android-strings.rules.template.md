@@ -214,7 +214,13 @@ the source language, saying **where it appears and what it refers to** rather th
 
 **Must comment:** single words or two-word labels readable more than one way (`Right`, `Track`, `Post`);
 action labels with no visible object (`Remove`, `Add`) — say what is acted on; non-obvious placeholders
-(`%1$d remaining` — remaining what?); domain terms. **Skip:** full sentences, and a label restating its field.
+(`%1$d remaining` — remaining what?); domain terms; strings whose subject or object the text doesn't name
+(`Deleted`, `Are you sure?`, `%1$s invited you`) — gendered languages make participles and verbs agree with it.
+**Skip:** full sentences that name who acts and what is acted on, and a label restating its field.
+
+Name the referent, never a gender: `Toast shown after a file is deleted`, `Question addressed to the
+signed-in user`, `%1$s is the person who sent the invite` — not `masculine` or `user is male`. The translator
+derives grammatical gender from the noun you name, and a person's gender is unknown at authoring time.
 
 Android has no `msgctxt`. When the same source text needs **different** translations in different places, give
 it two keys (`action_right_direction`, `answer_right_correct`) — never one shared key.

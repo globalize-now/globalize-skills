@@ -56,7 +56,9 @@ button.textContent = t('action_save') // Right
 
 `description` is the only translator-comment channel this format has, and it is what the translation platform shows the translator. An entry without one is a string translated blind.
 
-Write what a translator cannot see from the text alone: **where it appears**, **what any placeholder holds**, and **any length limit**. Skip restating the string itself.
+Write what a translator cannot see from the text alone: **where it appears**, **what any placeholder holds**, **who or what the string is about when the text doesn't say**, and **any length limit**. Skip restating the string itself.
+
+Gendered languages (French, Spanish, Polish, Russian, …) make adjectives, participles and verbs agree with the subject or object, so "Deleted" or "Are you sure?" can't be translated without knowing it. Name the referent — "Shown after a saved tab is deleted", "Question addressed to the user" — never a gender ("masculine", "user is male"): the translator derives grammatical gender from the noun you name, and a person's gender is unknown at authoring time.
 
 ```json
 {

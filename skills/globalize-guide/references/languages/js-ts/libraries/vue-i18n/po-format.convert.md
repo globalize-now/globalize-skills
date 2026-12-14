@@ -219,6 +219,9 @@ Examples:
 | `#. Button` | `#. Primary CTA on the pricing page — drives sign-up` |
 | `#. Error` | `#. Form error shown when the email already exists` |
 | `#. Save` | `#. Save button in the document editor toolbar — not Save As` |
+| `#. Deleted` / `#. masculine` | `#. Toast shown after a file is deleted` |
+
+**Name who or what the string is about when the text doesn't.** Gendered languages (French, Spanish, Polish, Russian, Hebrew, …) make adjectives, participles and verbs agree with the subject or object, so "Deleted", "Saved successfully", "Are you sure?" or `{name} invited you` can't be translated without knowing it. Name the referent — `#. Toast shown after a file is deleted`, `#. Question addressed to the signed-in user`, `#. {name} is the person who sent the invite` — never a gender (`#. masculine`, `#. user is male`): the translator derives grammatical gender from the noun you name, and a person's gender is unknown at authoring time. When the app knows it and the wording must change, use `{gender, select, …}` instead.
 
 The descriptions are the main quality lever for AI translation — models will use them to disambiguate tone, formality, and audience. Treat them as part of the wrap, not an afterthought.
 
@@ -272,7 +275,7 @@ Rules for subagents (lift these into the dispatch prompt verbatim):
 
 - Output a **JSON array**, not nested JSON. Nesting is expressed through dot-pathed `msgid`s.
 - Include every `(msgid, msgctxt)` pair the subagent used in a `t(...)` call — no fewer, no more.
-- `description` is required **when the ambiguity checklist triggers** (single words, action without visible object, domain-sensitive term, non-obvious placeholder). For full sentences with obvious meaning, omit the field entirely rather than writing "TODO".
+- `description` is required **when the ambiguity checklist triggers** (single words, action without visible object, domain-sensitive term, non-obvious placeholder, unnamed subject or object — name the referent, never a gender). For full sentences with obvious meaning, omit the field entirely rather than writing "TODO".
 - `reference` points at the first source file and line where the entry is used.
 - If the subagent uses the same `(msgid, msgctxt)` pair in multiple files, list references separated by a single space: `"src/a.vue:10 src/b.vue:24"`.
 - If the subagent wraps a plural or select, `msgstr` contains the full ICU body (`{count, plural, one {# item} other {# items}}`) — never split across multiple entries.

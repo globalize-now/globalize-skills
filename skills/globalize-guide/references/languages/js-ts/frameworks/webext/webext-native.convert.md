@@ -179,6 +179,11 @@ A good description answers, in this order:
 4. **Grammatical role when the source is ambiguous** — a bare verb, a one- or two-word label, an action without
    an object. *"Verb — the label on the button that saves the current window."*
 5. **Plural category**, for any key in a plural set. *"PLURAL CATEGORY ONE (English singular)."*
+6. **Who or what the string is about, when the text doesn't say.** Gendered languages make adjectives,
+   participles and verbs agree with the subject or object: "Deleted", "Are you sure?", "`$name$` shared a
+   tab". Name the referent — *"Shown after a saved tab is deleted."* *"Question addressed to the user."*
+   *"`$name$` is the person who shared the tab."* — never a gender (*"masculine"*, *"user is male"*): the
+   translator derives grammatical gender from the noun you name, and a person's gender is unknown here.
 
 ```json
 "popup_save_button": {
@@ -275,6 +280,8 @@ comment channel is worth anything.
    rewrite it to say where the string appears and what constrains it.
 4. Flag these for a description **even if one exists**, because they are the ones translators get wrong:
    - single- or two-word entries (`Save`, `Done`, `Open in tab`) — state the grammatical role;
+   - entries whose subject or object the text doesn't name (`Deleted`, `Are you sure?`) — name who or what it
+     is, never a gender;
    - any entry with placeholders — state what each placeholder holds and whether it is translatable;
    - any entry in a plural set — state the CLDR category;
    - the four manifest/store strings — state the character cap;
