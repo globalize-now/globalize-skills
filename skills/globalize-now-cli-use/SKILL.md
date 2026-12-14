@@ -1,19 +1,20 @@
 ---
 name: globalize-now-cli-use
 description: >-
-  Manage Globalize translation resources using the CLI. Use this skill when the user asks
-  to create a translation project, add or remove languages, connect a GitHub or GitLab repository,
-  manage glossaries or style guides, invite team members, manage API keys, or perform any
-  Globalize platform operation. Also use when the user mentions managing translations,
-  translation workflow, or wants to "set up translations for this repo." This skill assumes
-  the CLI is already installed and authenticated — run globalize-now-account-setup first if not.
+  Set up and manage Globalize translation for a repository using the CLI. Use this skill when
+  the user asks to set up translations for a GitHub or gitlab.com repository, start or check a translation run,
+  manage Workflows or their languages, manage glossaries, style guides or translation memories,
+  invite team members, manage API keys, or perform any Globalize platform operation. This skill
+  assumes the CLI is already installed and authenticated — run globalize-now-account-setup first if not.
 ---
 
 # Globalize CLI Usage
 
-This skill guides you through managing translation resources on the [Globalize](https://globalize.now) platform using the CLI (`globalise-now-cli`).
+This skill guides you through managing translation on the [Globalize](https://globalize.now) platform using the CLI (`globalise-now-cli`). A GitHub or `gitlab.com` repository is translated by a **Workflow**: Step 2 sets one up and starts its first translation.
 
-**Always use `--json`** when running commands programmatically. Parse JSON output to extract IDs for subsequent commands. Many operations require UUIDs returned from prior steps.
+**Projects are deprecated, and this skill doesn't manage them.** A repository a Project already translates (the older setup) is refused by Workflow setup with `REPOSITORY_HELD_BY_PROJECT`; when that happens, or when the user asks to work on a Project, tell them: "Project **{projectName}** translates this repository, and Projects are deprecated. An organisation admin can move it to a Workflow in the Globalize web app, and it keeps its translations. After that, I can manage it as a Workflow." Then stop that task.
+
+**Always use `--json`** when running commands programmatically. A success prints `{"data": …}` on stdout. A failure exits 1 and prints `{"error": …, "status": …, "code": …, "details": …}` on stdout: branch on `code`, and read `details` for the ids it carries.
 
 All examples use `npx @globalize-now/cli-client`. If the CLI is installed globally, replace with `globalise-now-cli`.
 
@@ -31,515 +32,289 @@ If this fails or reports no credentials, run the `globalize-now-account-setup` s
 
 ---
 
-## Step 2: Common Workflow — Create a Project and Connect a Repository
+## Step 2: Set up a Workflow and start a translation
 
-This is the most common end-to-end workflow. Follow these sub-steps in order:
+A Workflow watches a GitHub or `gitlab.com` repository's branches, reads its locale files, and delivers translations as a pull request (a merge request on GitLab). Setup is two calls: `workflows preview-setup` proposes the Workflow and writes nothing; `workflows setup` publishes exactly what the preview proposed. Neither starts a run.
 
-### 2a. Fetch and match available languages
-
-Projects must be created using **language IDs** returned from the languages API. Before creating a project, fetch the catalog and match the user's desired languages against it.
-
-1. **Fetch the language catalog:**
-
-```bash
-npx @globalize-now/cli-client languages list --json
-```
-
-This returns an array of language objects, each with `id` (UUID), `name`, and `locale` (BCP 47 code).
-
-2. **Match desired languages against the catalog.** Compare the user's source and target locale codes (e.g., `en`, `fr`, `de`, `ja`) against the `locale` field in the returned list. Extract the corresponding `id` for each match.
-
-3. **Report unsupported languages.** If any of the user's desired languages do not appear in the catalog, inform the user which languages are unsupported and cannot be added to the project. Do not silently skip them — the user must acknowledge the gap before proceeding. Only continue with languages that have a matching catalog entry.
-
-### 2b. Create a project
-
-Use the **language IDs** (UUIDs) matched in step 2a — not bare locale codes:
-
-```bash
-npx @globalize-now/cli-client projects create \
-  --name "My App" \
-  --source-language <SOURCE_LANGUAGE_ID> \
-  --target-languages <TARGET_LANGUAGE_ID_1> <TARGET_LANGUAGE_ID_2> \
-  --json
-```
-
-`--target-languages` accepts space-separated or comma-separated values.
-
-Parse the returned JSON to extract the **project ID**.
-
-### 2c. Connect the repository
-
-Globalize uses a GitHub App or GitLab OAuth connection to access repository contents. Follow these sub-steps in order.
-
-**1. Get the git remote URL:**
+### 2a. Identify the repository
 
 ```bash
 git remote get-url origin
 ```
 
-If the command fails (no remote named `origin`), **STOP.** Tell the user: "No git remote `origin` found. Please add a remote (`git remote add origin <URL>`) and try again, or provide the git URL manually." If the user provides a URL manually, use that URL and continue.
+Parse `<OWNER>/<REPO>` from `https://github.com/<OWNER>/<REPO>.git` or `git@github.com:<OWNER>/<REPO>.git`. On gitlab.com it is the project's whole path, nested groups included (`git@gitlab.com:group/subgroup/project.git` → `group/subgroup/project`).
 
-**2. Parse the URL — extract owner and repo/project:**
+- **github.com** → continue with 2b.
+- **gitlab.com** → continue with 2b-GitLab in place of 2b.
+- **Any other host (self-hosted GitLab included), or no remote** → stop. Tell the user Workflow setup needs a GitHub or gitlab.com repository, and ask for its `owner/repo`.
 
-- GitHub HTTPS: `https://github.com/<OWNER>/<REPO>.git`
-- GitHub SSH: `git@github.com:<OWNER>/<REPO>.git`
-- GitLab HTTPS: `https://gitlab.com/<OWNER>/<PROJECT>.git`
-- GitLab SSH: `git@gitlab.com:<OWNER>/<PROJECT>.git`
+Confirm `<OWNER>/<REPO>` with the user before calling Globalize, and wait for the answer.
 
-Store the URL as `<GIT_URL>`. **Important:** The CLI only accepts HTTPS URLs for `--git-url`. If the remote is an SSH URL, convert it to HTTPS format.
-
-- If the URL contains `github.com`: proceed with the **GitHub flow** (sub-step 3 onward).
-- If the URL contains `gitlab.com`: proceed with the **GitLab flow** (below).
-- Otherwise: **STOP.** Tell the user: "Globalize supports GitHub and GitLab repositories. The detected remote URL (`<URL>`) does not appear to be either." Do NOT proceed.
-
-**3. CONSENT GATE — Confirm repository details with the user. You MUST complete this step before proceeding.**
-
-Present the detection result and ask the user to confirm:
-
-> I detected the following repository:
-> - **Git URL:** `<GIT_URL>`
-> - **Owner:** `<OWNER>`
-> - **Repo:** `<REPO>`
->
-> I'll connect this repository to your Globalize project using the GitHub App (or GitLab OAuth). This may open a browser window for you to approve the installation. **Is this correct?**
-
-Wait for the user's response before proceeding.
-
-- **User confirms** → continue to sub-step 4 (GitHub) or the GitLab flow.
-- **User corrects the URL** → re-parse the corrected URL from sub-step 2.
-
----
-
-#### GitHub Flow
-
-**4. Set up the GitHub App and connect the repository:**
-
-**4a. Check for existing GitHub App installations:**
+### 2b. Find the GitHub App installation
 
 ```bash
 npx @globalize-now/cli-client github installations --json
 ```
 
-This returns an array of installations. Each has `id` (a **UUID** — Globalize's internal installation record), `installationId` (the **numeric** GitHub installation ID, e.g. `122432012`), `accountLogin` (the GitHub org or user name), and `accountType`.
+Each installation has `id` (a UUID) and `installationId` (GitHub's **numeric** id, e.g. `122432012`). Find the one whose `accountLogin` matches `<OWNER>` (case-insensitive) and keep its numeric `installationId` as `<INSTALLATION_ID>`: Workflow setup takes the number.
 
-**4b. Match installation to repo owner:**
-
-Look for an installation whose `accountLogin` matches `<OWNER>` (case-insensitive). Capture **both** IDs: the numeric `installationId` as `<GITHUB_INSTALLATION_ID>` (for `github repos/branches/detect --installation-id`) and the UUID `id` as `<INSTALLATION_UUID>` (for `repositories create --github-installation-id`).
-
-- **Match found** → capture both IDs, skip to sub-step 4d.
-- **No match** → proceed to sub-step 4c.
-
-**4c. Install the GitHub App (requires user interaction):**
+**No match** → install the GitHub App:
 
 ```bash
 npx @globalize-now/cli-client github install --no-wait --json
 ```
 
-This returns `{ "installUrl": "...", "nonce": "..." }` immediately. Present the `installUrl` to the user and ask them to open it in their browser, select the correct GitHub account/org, and approve the installation.
-
-After the user confirms they have completed the browser flow, check the status:
+Show the user the returned `installUrl` and ask them to approve the installation for `<OWNER>` in the browser. Once they confirm, check it with the returned `nonce`:
 
 ```bash
 npx @globalize-now/cli-client github install-status --nonce <NONCE> --json
 ```
 
-This returns `{ "status": "completed", "installationId": "...", "accountLogin": "..." }` when done, `{ "status": "pending" }` if the user hasn't finished yet, or `{ "status": "expired" }` if the nonce expired. Check `status === "completed"`. If not completed, ask the user to confirm they finished and retry.
+`status` is `completed`, `pending` (ask the user to finish, then check again) or `expired` (start the install again). After `completed`, run `github installations --json` again for `<INSTALLATION_ID>`.
 
-After completion, run `github installations --json` again to find `<GITHUB_INSTALLATION_ID>` (numeric `installationId`) and `<INSTALLATION_UUID>` (UUID `id`) for the target owner.
-
-**4d. Verify repo access:**
+Then confirm the App can read the repository:
 
 ```bash
-npx @globalize-now/cli-client github repos --installation-id <GITHUB_INSTALLATION_ID> --json
+npx @globalize-now/cli-client github repos --installation-id <INSTALLATION_ID> --json
 ```
 
-Confirm that `<OWNER>/<REPO>` appears in the returned list. If not, the GitHub App may not have access to this specific repository — inform the user they need to adjust the installation's repository access settings on GitHub.
+`<OWNER>/<REPO>` must be in the list; otherwise the user grants the installation access to it on GitHub.
 
-**4e. Connect the repository:**
+### 2b-GitLab. Find the GitLab connection
+
+Globalize reaches a gitlab.com repository through a person's GitLab connection (OAuth). Setup registers a webhook on the repository through it, which takes the **Maintainer** role.
 
 ```bash
-npx @globalize-now/cli-client repositories create \
-  --project-id <PROJECT_ID> \
-  --git-url <GIT_URL> \
-  --provider github \
-  --github-installation-id <INSTALLATION_UUID> \
-  --json
+npx @globalize-now/cli-client gitlab connections list --json
 ```
 
-Optional flags: `--branches <branches...>`, `--patterns '<JSON array>'`, `--import-mode <ignore|reviewed|translated>`, `--import-scope <new_keys_only|all_keys>`.
-
-Parse the returned JSON to extract the **repository ID**.
-
----
-
-#### GitLab Flow
-
-**For GitLab repositories:**
-
-**4a. Check for existing GitLab connections:**
+Each connection has `id` (a UUID), `username` and `status`. For each `active` one, look the repository up by its last path segment:
 
 ```bash
-npx @globalize-now/cli-client gitlab connections --json
+npx @globalize-now/cli-client gitlab repositories list --connection-id <CONNECTION_ID> --search <PROJECT> --json
 ```
 
-This returns an array of connections. Each has `id` (UUID), `username`, `gitlabUserId`, `status`, and `createdAt`.
+The entry whose `pathWithNamespace` equals `<OWNER>/<REPO>` (case-insensitive) is the repository: keep its numeric `id` as `<GITLAB_PROJECT_ID>` and the connection's `id` as `<CONNECTION_ID>`. Several connections reach it → ask the user which, naming each `username`.
 
-**4b. Match connection to repo owner:**
-
-Look for a connection whose `username` matches the GitLab owner (case-insensitive). If found, use its `id` as `<CONNECTION_ID>`.
-
-- **Match found** → use its `id` as `<CONNECTION_ID>`, skip to sub-step 4d.
-- **No match** → proceed to sub-step 4c.
-
-**4c. Install the GitLab OAuth connection (requires user interaction):**
+**None reaches it** → connect one:
 
 ```bash
-npx @globalize-now/cli-client gitlab install --no-wait --json
+npx @globalize-now/cli-client gitlab connections connect --no-wait --json
 ```
 
-This returns `{ "installUrl": "...", "nonce": "..." }` immediately. Present the `installUrl` to the user and ask them to open it in their browser and authorize the GitLab connection.
-
-After the user confirms they have completed the browser flow, check the status:
+Show the user the returned `installUrl` and ask them to authorize Globalize in the browser, signed in to GitLab as a Maintainer of `<OWNER>/<REPO>`. Once they confirm, check it with the returned `nonce`:
 
 ```bash
 npx @globalize-now/cli-client gitlab install-status --nonce <NONCE> --json
 ```
 
-This returns `{ "status": "completed", "connectionId": "...", "username": "..." }` when done, `{ "status": "pending" }` if the user hasn't finished yet, or `{ "status": "expired" }` if the nonce expired. Check `status === "completed"`. If not completed, ask the user to confirm they finished and retry.
+`status` is `completed` (with `connectionId`), `pending` (ask the user to finish, then check again) or `expired` (connect again). After `completed`, look the repository up through `connectionId` as above; still missing → that GitLab account isn't a member of the repository.
 
-Once completed, use `connectionId` as `<CONNECTION_ID>`.
+In 2c and 2d, pass `--gitlab-connection <CONNECTION_ID> --repository <GITLAB_PROJECT_ID>` in place of `--installation-id <INSTALLATION_ID> --repository <OWNER>/<REPO>`. Everything else is the same.
 
-**4d. List GitLab projects and verify access:**
-
-```bash
-npx @globalize-now/cli-client gitlab projects --connection-id <CONNECTION_ID> --json
-```
-
-Match `pathWithNamespace` against `<OWNER>/<PROJECT>`. If not found, the GitLab connection may not have access to this project — inform the user.
-
-**4e. Connect the repository:**
+### 2c. Preview the Workflow
 
 ```bash
-npx @globalize-now/cli-client repositories create \
-  --project-id <PROJECT_ID> \
-  --git-url <GIT_URL> \
-  --provider gitlab \
-  --gitlab-connection-id <CONNECTION_ID> \
+npx @globalize-now/cli-client workflows preview-setup \
+  --installation-id <INSTALLATION_ID> \
+  --repository <OWNER>/<REPO> \
   --json
 ```
 
-Optional flags: `--branches <branches...>`, `--patterns '<JSON array>'`, `--import-mode <ignore|reviewed|translated>`, `--import-scope <new_keys_only|all_keys>`.
+Detection reads the repository's default branch on GitHub or GitLab, not the local working copy. Pass overrides only where the user or a `need` asks for one:
 
-Parse the returned JSON to extract the **repository ID**.
+| Flag | Value |
+|------|-------|
+| `--branches` | Watched branches, comma-separated; detection reads the first (default: the default branch) |
+| `--source-language` | Source locale, e.g. `en` |
+| `--target-languages` | Target locales, comma-separated: `de,fr,pt-BR` |
+| `--patterns` | JSON array in place of detection's: `'[{"pattern":"locales/{locale}.json","format":"json-flat","pathLocales":{"pt-BR":"pt_BR"}}]'` |
+| `--name` | Workflow name (default: `owner/repo`) |
+| `--translation-memory-id` | An existing memory from `translation-memories list` (default: setup creates one) |
+| `--import` | `ignore` (default), `reviewed` or `translated`: what the first run does with translations already in the repository |
+
+`pathLocales` maps a language to its spelling in the path, for directories like `_locales/pt_BR/`. Pattern formats: `json-flat`, `json-nested`, `po`, `xliff-1`, `xliff-2`, `yaml-rails`, `arb`, `xcstrings`, `android-strings`, `chrome-messages`, `wxt-i18n`, `html`, `markdown`.
+
+To share an existing translation memory, list the organisation's memories and pass the chosen `id`:
+
+```bash
+npx @globalize-now/cli-client translation-memories list --json
+```
+
+The preview answers one of three shapes under `data`:
+
+- **`ready: true`** → show the user what it will publish: `definition.input.config` (`branches`, `sourceLanguage`, `patterns`), `definition.targetLanguages.declared`, `excludedGroups` (locale files left out as unlikely), `newTranslationMemory`, `takeovers` (empty Projects whose repository rows it takes over) and `warnings`. Keep `previewHash`. Ask the user to confirm.
+- **`ready: false` with `needs`** → each need has a `code`, a `message`, what it `found`, and the `override` to pass: `sourceLanguage` → `--source-language`, `targetLanguages` → `--target-languages`, `patterns` → `--patterns`. Show the user each message and ask for the value; the languages come from the user. Then preview again with the overrides. `no_locale_files` means the branch has no locale files yet: set up i18n first with the `globalize-guide` skill, or pass `--patterns` when the setup sits on a branch that isn't merged yet.
+- **`ready: false` with `alreadySetUp`** → the repository already has a Workflow, `alreadySetUp.workflowId`. Skip to 2e with that id.
+
+Refusals (`code` in the failure JSON):
+
+| `code` | Meaning and next step |
+|--------|-----------------------|
+| `REPOSITORY_HELD_BY_PROJECT` | A Project already translates this repository; `details.projectName` names it. Don't continue on it: tell the user an organisation admin moves it to a Workflow in the web app (top of this skill), then stop. After the move, a preview answers `alreadySetUp`. |
+| `NOT_FOUND` (404) | The installation or GitLab connection isn't this organisation's, or it can't see the repository or branch. Recheck 2b. |
+| `WORKFLOW_NO_GITLAB_CONNECTION` | The GitLab connection needs authorising again. The user runs `gitlab connections connect` as the same GitLab user (2b-GitLab), then you preview again. |
+| `GITLAB_UNREACHABLE` (503) | GitLab could not be asked. Retry once; then report it. |
+| `TRANSLATION_MEMORY_NOT_FOUND` | `--translation-memory-id` names no memory of this organisation. Recheck `translation-memories list`. |
+| `VALIDATION_ERROR` | A flag value is malformed; `details` say which. |
+
+### 2d. Set up the Workflow
+
+Once the user confirms the ready preview, publish it with **the same flags** plus its hash:
+
+```bash
+npx @globalize-now/cli-client workflows setup \
+  --installation-id <INSTALLATION_ID> \
+  --repository <OWNER>/<REPO> \
+  --preview-hash <PREVIEW_HASH> \
+  --json
+```
+
+`data.id` is `<WORKFLOW_ID>`. `data.createdTranslationMemory` names the memory setup created (null when you passed one), and `data.takeovers` the Project rows it took over.
+
+| `code` | Next step |
+|--------|-----------|
+| `WORKFLOW_PREVIEW_STALE` | The repository changed since the preview. `details.preview` is a fresh one: show the user what changed, and on confirmation run `workflows setup` again with its `previewHash`. |
+| `WORKFLOW_REPOSITORY_CLAIMED` | A Workflow already holds the repository: `details.workflowId`, `details.workflowName`. Continue with that id. |
+| `REPOSITORY_HELD_BY_PROJECT` | As in 2c: stop and point the user at the move to a Workflow. |
+| `WORKFLOW_DEFINITION_INVALID` with issue `gitlab_hook_registration_failed` | GitLab refused the repository's webhook: the connection's user isn't a Maintainer. Nothing was published. The user gives that account the Maintainer role, or connects a Maintainer's account (2b-GitLab); then preview and set up again. |
+
+### 2e. Start the first translation
+
+A run spends credits: start one when the user agrees to it. First check for a run already started, so a retry never pays twice:
+
+```bash
+npx @globalize-now/cli-client workflows runs list --workflow-id <WORKFLOW_ID> --json
+```
+
+A run in the list means the first translation has started: report it and follow it in 2f, and start another only when the user asks. With no run, start one:
+
+```bash
+npx @globalize-now/cli-client workflows runs start --workflow-id <WORKFLOW_ID> --json
+```
+
+A GitHub or GitLab Workflow delivers by pull (merge) request and translates its primary (first watched) branch. `--branch <branch>` picks another watched branch; `workflows runs start --delivery push` commits straight to the branch, only when the user asks for it.
+
+| `code` | Next step |
+|--------|-----------|
+| `INSUFFICIENT_CREDITS` (402) | The user adds credits on the Globalize dashboard, then you retry. |
+| `WORKFLOW_BRANCH_NOT_WATCHED` | `details.branches` lists the watched branches (primary first). Run on one of those. To translate another branch, the user opens a pull request from it: the Workflow translates pull requests too. |
+| `WORKFLOW_AWAITING_CONVERSION_MERGE` | A setup pull request is waiting: `details.pullRequest.url`. The user merges it, then you retry. |
+
+### 2f. Follow the run
+
+```bash
+npx @globalize-now/cli-client workflows runs get --id <RUN_ID> --json
+```
+
+The summary carries `status`, `failure`, per-language progress in `languages[]` (`done`/`total`/`failed`), each Output's `outcome`, and `pullRequestUrl`. `status: "completed"` means translated, not delivered: the run is delivered when an Output's `outcome.status` is `delivered`, and then `pullRequestUrl` is the pull request to review. Poll until then, or until `failure` is set, and give the user the pull request. `--full` prints the whole run.
+
+### 2g. Look up and change a Workflow
+
+```bash
+npx @globalize-now/cli-client workflows list --json
+npx @globalize-now/cli-client workflows get --id <WORKFLOW_ID> --json
+```
+
+`workflows list` includes archived Workflows. `workflows get` returns `currentVersion` with its `number` and `definition`.
+
+**Change the target languages** with the full set the Workflow should declare (it replaces, not adds):
+
+```bash
+npx @globalize-now/cli-client workflows languages \
+  --id <WORKFLOW_ID> \
+  --target-languages de,fr,ja,pt-BR \
+  --json
+```
+
+This publishes the next version with nothing else changed; the same set publishes nothing (`published: false`). `--base-version <n>` starts from version `n`, and a version published since refuses with `WORKFLOW_BASE_VERSION_STALE` (`details.currentVersion`): read the Workflow again, confirm with the user, retry. `WORKFLOW_DEFINITION_INVALID` lists the problems in `details.issues`.
+
+The CLI changes a Workflow's target languages only; branches, patterns, steps and Outputs are edited in the Globalize web app's Workflow editor.
 
 ---
 
-### 2d. Detect repository configuration
+## Step 3: Glossaries
 
-For **GitHub repos**, you can detect i18n structure via the GitHub App:
+A glossary keeps terms consistent across languages. Glossaries belong to the organisation, and Workflows and Projects use them; the `glossaries` commands take locales (`en`, `pt-BR`) and need no Project.
+
+**Check which glossary a Workflow reads before editing one.** Read it with `workflows get --id <WORKFLOW_ID> --json`. When `currentVersion.definition.assets.source` is `repository` (what Workflow setup publishes) and the definition has no `currentVersion.definition.glossaryId`, a run reads the glossary from the repository's `docs/glossary.tbx` or `docs/glossary.csv` at the triggering commit. A stored glossary is never read then: edit that file, keeping its format, and open a pull request. A `currentVersion.definition.glossaryId` names the stored glossary the run reads, whatever the asset source, and the commands below edit it.
+
+**Find** the glossary. `glossaries list` gives each one's `locales`, `termCount`, `workflowCount` and `attachedProjectCount`; `glossaries get` names the Projects and Workflows using it:
 
 ```bash
-npx @globalize-now/cli-client github detect \
-  --installation-id <GITHUB_INSTALLATION_ID> \
-  --owner <OWNER> \
-  --repo <REPO> \
-  --json
+npx @globalize-now/cli-client glossaries list --json
+npx @globalize-now/cli-client glossaries get --id <GLOSSARY_ID> --json
 ```
 
-For **GitLab repos**, you can detect i18n structure via the GitLab connection:
+**Search** its entries (`--query` matches the preferred term, a forbidden variant or a target term; `--spelling` an exact one). The page is `data.data[]`, with `data.pagination.cursor` for `--cursor`:
 
 ```bash
-npx @globalize-now/cli-client gitlab detect \
-  --connection-id <CONNECTION_ID> \
-  --project-id <GITLAB_PROJECT_ID> \
-  --json
+npx @globalize-now/cli-client glossaries entries --id <GLOSSARY_ID> --query "dashboard" --target-locale fr --json
 ```
 
-Alternatively (or additionally), auto-discover from the connected repository:
+**Add** an entry: a preferred term in one source locale, with a target term per locale:
 
 ```bash
-npx @globalize-now/cli-client repositories detect \
-  --id <REPO_ID> \
-  --json
-```
-
-**Note:** All detection commands run against remote code, not the local working copy. If the user has uncommitted or unpushed changes that affect locale files, detection will not reflect those changes. Inform the user if this applies.
-
----
-
-## Step 2.5: Project Configuration
-
-Projects have a typed `config` object for QA, provider, VCS, and notification settings. Use `projects update` with `--config` to set or change configuration.
-
-### Reading current config
-
-```bash
-npx @globalize-now/cli-client projects get --id <PROJECT_ID> --json
-```
-
-The returned JSON includes a `config` object with the current settings.
-
-### Updating config
-
-Pass a JSON object via `--config`. The object is **merged** — only include the keys you want to change:
-
-```bash
-npx @globalize-now/cli-client projects update \
-  --id <PROJECT_ID> \
-  --config '{"qa": {"enabledChecks": ["placeholder", "terminology"]}}' \
-  --json
-```
-
-You can also update `--name`, `--source-language`, and `--target-languages` in the same call.
-
-### Config sections
-
-| Section | Fields | Description |
-|---------|--------|-------------|
-| `qa` | `enabledChecks` (`"placeholder"`, `"length"`, `"terminology"`, `"formatting"`), `lengthRatioBounds` (object keyed by locale, each `{min, max}`), `aiReviewScope` (`"enabled"`, `"disabled"`) | Quality assurance checks and thresholds |
-| `defaultProvider` | string | Default translation provider |
-| `providerOverrides` | object keyed by locale → provider string | Per-language provider overrides |
-| `deeplFormality` | object keyed by locale → formality string | DeepL formality settings per language |
-| `github` | `prTranslations` (boolean), `ignoreDraftPrs` (boolean) | GitHub integration behaviour |
-| `gitlab` | `mrTranslations` (boolean), `ignoreDraftMrs` (boolean) | GitLab integration behaviour |
-| `notifications` | `webhookUrl` (string), `webhookSecret` (string), `emailRecipients` (string[]), `enabledEvents` (`"job_failed"`, `"qa_issues"`, `"delivery_failed"`, `"job_completed"`) | Webhook and email notification settings |
-
-### Examples
-
-**Enable QA checks:**
-```bash
-npx @globalize-now/cli-client projects update \
-  --id <PROJECT_ID> \
-  --config '{"qa": {"enabledChecks": ["placeholder", "length", "terminology", "formatting"], "aiReviewScope": "enabled"}}' \
-  --json
-```
-
-**Configure GitHub PR translations:**
-```bash
-npx @globalize-now/cli-client projects update \
-  --id <PROJECT_ID> \
-  --config '{"github": {"prTranslations": true, "ignoreDraftPrs": true}}' \
-  --json
-```
-
-**Set up webhook notifications:**
-```bash
-npx @globalize-now/cli-client projects update \
-  --id <PROJECT_ID> \
-  --config '{"notifications": {"webhookUrl": "https://example.com/webhook", "enabledEvents": ["job_failed", "job_completed"]}}' \
-  --json
-```
-
----
-
-## Step 3: Managing Project Languages
-
-After project creation, add or remove target languages as needed.
-
-**List** current project languages:
-
-```bash
-npx @globalize-now/cli-client project-languages list \
-  --project-id <PROJECT_ID> \
-  --json
-```
-
-This returns an array of project languages, each with its own **project language ID** (different from the global language ID). You'll need these IDs for glossary and style guide operations.
-
-**Add** a language:
-
-```bash
-npx @globalize-now/cli-client project-languages add \
-  --project-id <PROJECT_ID> \
-  --name "Spanish" \
-  --locale es \
-  --json
-```
-
-Required: `--name` and `--locale` (BCP 47 code). Optional: `--language-id` to link to a specific global language.
-
-**Remove** a language:
-
-```bash
-npx @globalize-now/cli-client project-languages remove \
-  --project-id <PROJECT_ID> \
-  --language-id <PROJECT_LANGUAGE_ID> \
-  --json
-```
-
----
-
-## Step 3.5: Patterns Management
-
-Locale path patterns define where translation files live in the repository. Each pattern has a path template and a file format. Patterns are managed separately from repository create/update.
-
-**List** patterns:
-
-```bash
-npx @globalize-now/cli-client patterns list --repository-id <REPO_ID> --json
-```
-
-**Create** a pattern:
-
-```bash
-npx @globalize-now/cli-client patterns create \
-  --repository-id <REPO_ID> \
-  --pattern "locales/{locale}/*.json" \
-  --file-format json-nested \
-  --json
-```
-
-Supported file formats: `json-flat`, `json-nested`, `po`, `xliff-1`, `xliff-2`, `yaml-rails`, `arb`, `xcstrings`, `android-strings`, `chrome-messages`, `wxt-i18n`.
-
-**Single-file formats (no `{locale}` segment).** Most formats use one file per locale, so the pattern carries a `{locale}` placeholder (`locales/{locale}/*.json`). The **`xcstrings`** format (Apple String Catalog) is different: a single multi-locale file holds every locale, so the pattern is the catalog path itself with **no `{locale}` segment** — e.g.
-
-```bash
-npx @globalize-now/cli-client patterns create \
-  --repository-id <REPO_ID> \
-  --pattern "Localizable.xcstrings" \
-  --file-format xcstrings \
-  --json
-```
-
-Use `"**/*.xcstrings"` instead when the project has multiple catalog tables/directories.
-
-**Path-locale overrides (when the directory spelling differs from the language code).** `{locale}` is a literal token substitution — there is no transform. A **browser extension** keeps its catalogs at `_locales/pt_BR/messages.json` (underscore) while the platform language is `pt-BR`, so the difference has to be recorded per language:
-
-```bash
-npx @globalize-now/cli-client patterns path-locale \
-  --repository-id <REPO_ID> \
-  --pattern-id <PATTERN_ID> \
-  --language-id <PROJECT_LANGUAGE_ID> \
-  --path-locale pt_BR \
-  --json
-```
-
-`--language-id` is the **project language** UUID from `project-languages list`, not the global language id. Pass `--clear` instead of `--path-locale` to remove an override and fall back to the language's own code. Languages whose spelling already matches (`de`, `fr`, `ja`) need no entry. At repository-create time the same information goes in one shot via `repositories create --path-locales '[{"pattern": …, "locale": "pt-BR", "pathLocale": "pt_BR"}]'`.
-
-**Update** a pattern:
-
-```bash
-npx @globalize-now/cli-client patterns update \
-  --repository-id <REPO_ID> \
-  --pattern-id <PATTERN_ID> \
-  --pattern "locales/{locale}/{namespace}.json" \
-  --json
-```
-
-**Delete** a pattern:
-
-```bash
-npx @globalize-now/cli-client patterns delete \
-  --repository-id <REPO_ID> \
-  --pattern-id <PATTERN_ID> \
-  --json
-```
-
-**Reorder** a pattern:
-
-```bash
-npx @globalize-now/cli-client patterns reorder \
-  --repository-id <REPO_ID> \
-  --pattern-id <PATTERN_ID> \
-  --position 0 \
-  --json
-```
-
----
-
-## Step 4: Glossary Management
-
-Glossaries ensure specific terms are translated consistently across languages.
-
-**List** glossary entries:
-
-```bash
-npx @globalize-now/cli-client glossary list \
-  --project-id <PROJECT_ID> \
-  --json
-```
-
-**Create** a glossary entry:
-
-```bash
-npx @globalize-now/cli-client glossary create \
-  --project-id <PROJECT_ID> \
+npx @globalize-now/cli-client glossaries add-term \
+  --id <GLOSSARY_ID> \
   --source-term "Dashboard" \
-  --target-term "Tableau de bord" \
-  --source-language-id <SOURCE_PROJECT_LANGUAGE_ID> \
-  --target-language-id <TARGET_PROJECT_LANGUAGE_ID> \
+  --source-locale en \
+  --target fr="Tableau de bord" \
+  --target de="Dashboard" \
   --json
 ```
 
-`--source-language-id` and `--target-language-id` are **project language UUIDs** from `project-languages list` (Step 3), not global language IDs.
+`--do-not-translate` (with no `--target`) keeps a term as written in every language: brand names, product names, code identifiers. `--description <text>` gives its meaning, and `--forbid <variant>` (repeat it) a spelling ruled out in source text. A term the glossary already holds in that locale refuses with `GLOSSARY_ENTRY_EXISTS`, and `details.entryId` is the entry to edit; `GLOSSARY_SPELLING_TAKEN` means another entry claims that spelling.
 
-Pass `--do-not-translate` for terms that must stay verbatim in every language (brand names, product names, code identifiers). `--target-term` is still required — use the source spelling.
-
-**Delete** a glossary entry:
+**Edit** or **delete** an entry. `--target <locale>=<term>` sets one target term and leaves the others; `--remove-target <locale>` removes one:
 
 ```bash
-npx @globalize-now/cli-client glossary delete \
-  --project-id <PROJECT_ID> \
-  --entry-id <ENTRY_ID> \
-  --json
+npx @globalize-now/cli-client glossaries edit-entry --id <GLOSSARY_ID> --entry-id <ENTRY_ID> --target fr="Tableau de bord" --json
+npx @globalize-now/cli-client glossaries delete-entry --id <GLOSSARY_ID> --entry-id <ENTRY_ID> --json
 ```
 
-**Bulk import** a whole glossary in one transaction (max 10 000 entries, each with its own language pair). Existing entries for the same key are updated rather than duplicated:
+A change reaches every Project and Workflow using the glossary: name them to the user from `glossaries get`. `glossaries create --name`, `rename` and `delete` manage the glossary itself; `delete` is admin-only and refused while a Project or an active Workflow uses it. There is no bulk import by glossary id.
 
-```bash
-npx @globalize-now/cli-client glossary bulk \
-  --project-id <PROJECT_ID> \
-  --entries '[{"sourceTerm":"Dashboard","targetTerm":"Tableau de bord","sourceProjectLanguageId":"<SRC_PL_ID>","targetProjectLanguageId":"<TGT_PL_ID>"},{"sourceTerm":"Globalize","targetTerm":"Globalize","sourceProjectLanguageId":"<SRC_PL_ID>","targetProjectLanguageId":"<TGT_PL_ID>","doNotTranslate":true}]' \
-  --json
-```
-
-**Preview** the same import before writing anything — it reports how many entries would be created and how many updated:
-
-```bash
-npx @globalize-now/cli-client glossary preview \
-  --project-id <PROJECT_ID> \
-  --keys '[{"sourceTerm":"Dashboard","sourceProjectLanguageId":"<SRC_PL_ID>","targetProjectLanguageId":"<TGT_PL_ID>"}]' \
-  --json
-```
+A glossary with `repositoryManaged` set is synced from a Project's asset repository: writes refuse with `PROJECT_ASSETS_REPOSITORY_MANAGED`, so edit the file on the `branch` of the `gitUrl` it names.
 
 ---
 
-## Step 5: Style Guide Management
+## Step 4: Style guides and contexts
 
-Style guides provide translation instructions per language (e.g., "use formal register", "prefer British English spelling").
+A style guide gives translation instructions ("use formal register", "prefer British English spelling"), and a context describes the product. Both are organisation **Assets**, used by Workflows and Projects; the `assets` commands take locales and need no Project.
 
-**List** style guides:
+**Check what a Workflow reads before editing.** With `workflows get --id <WORKFLOW_ID> --json`, when `currentVersion.definition.assets.source` is `repository`, a run reads each language's style guide from the repository's `docs/style-guides/<locale>.md` and the context from `docs/context.md` (a non-blank `definition.context` replaces that file), at the triggering commit. Edit those files and open a pull request; the Workflow's style setup in the web app opens one with drafts for missing files. The Assets in `definition.attachedAssets` (`type`, `id`) are read in addition, and the commands below edit them. The Workflow's own `context` changes only by publishing a version in the web app's Workflow editor.
+
+**Find** the Asset. `scope` is `global` (one text) or `per_locale` (one text per locale); `assets get` adds its `texts` and the Projects and Workflows using it:
 
 ```bash
-npx @globalize-now/cli-client style-guides list \
-  --project-id <PROJECT_ID> \
+npx @globalize-now/cli-client assets list --type style_guide --json
+npx @globalize-now/cli-client assets get --id <ASSET_ID> --json
+```
+
+**Write** a text. A `per_locale` Asset takes `--locale`; a `global` one (one text for every language) takes none, and the server refuses the other way round:
+
+```bash
+npx @globalize-now/cli-client assets set-text \
+  --id <ASSET_ID> \
+  --locale fr \
+  --text "Use formal register (vous). Keep product names in English." \
   --json
 ```
 
-**Create or update** a style guide:
+`--file <path>` reads the text from a file instead of `--text`. `--invalidate-tm` marks that locale's translation memory entries stale for everything using the style guide, so later runs translate them again (a new text does so anyway): confirm it with the user first.
+
+**Delete** a text:
 
 ```bash
-npx @globalize-now/cli-client style-guides upsert \
-  --project-id <PROJECT_ID> \
-  --language-id <PROJECT_LANGUAGE_ID> \
-  --instructions "Use formal register. Prefer British English spelling." \
-  --json
+npx @globalize-now/cli-client assets delete-text --id <ASSET_ID> --locale fr --json
 ```
 
-`--language-id` is a **project language UUID** from `project-languages list` (Step 3).
-
-**Delete** a style guide:
-
-```bash
-npx @globalize-now/cli-client style-guides delete \
-  --project-id <PROJECT_ID> \
-  --language-id <PROJECT_LANGUAGE_ID> \
-  --json
-```
+`assets create --name --type style_guide|context --scope global|per_locale` creates an Asset (the scope is fixed); `rename` and `delete` manage it, and `delete` is admin-only and refused while a Project or an active Workflow uses it. An Asset with `repositoryManaged` set refuses writes with `PROJECT_ASSETS_REPOSITORY_MANAGED`: edit the file on the `branch` of the `gitUrl` it names.
 
 ---
 
-## Step 6: Organisation and Team Management
+## Step 5: Organisation and Team Management
 
 These commands are less commonly needed from an agent but are available when requested.
 
@@ -570,22 +345,11 @@ npx @globalize-now/cli-client api-keys create --org-id <ORG_ID> --name "CI Key" 
 npx @globalize-now/cli-client api-keys revoke --org-id <ORG_ID> --key-id <KEY_ID> --json
 ```
 
-### GitLab
-
-```bash
-npx @globalize-now/cli-client gitlab install                    # OAuth flow (opens browser)
-npx @globalize-now/cli-client gitlab install --no-wait --json   # Returns URL and nonce
-npx @globalize-now/cli-client gitlab install-status --nonce <NONCE> --json
-npx @globalize-now/cli-client gitlab connections --json
-npx @globalize-now/cli-client gitlab connection-delete --id <ID> --json
-npx @globalize-now/cli-client gitlab projects --connection-id <ID> --json
-npx @globalize-now/cli-client gitlab branches --connection-id <ID> --project-id <PROJECT_ID> --json
-npx @globalize-now/cli-client gitlab detect --connection-id <ID> --project-id <PROJECT_ID> --json
-```
-
 ---
 
 ## Command Reference
+
+The CLI's Project-keyed commands (`projects`, `project-languages`, `repositories`, `patterns`, `namespaces`, `glossary`, `style-guides`) are deprecated and left out: use `workflows`, `glossaries` and `assets`.
 
 | Command | Required flags | Optional flags |
 |---------|---------------|----------------|
@@ -595,68 +359,48 @@ npx @globalize-now/cli-client gitlab detect --connection-id <ID> --project-id <P
 | `auth logout` | | |
 | `orgs list` | | |
 | `orgs delete` | `--id` | |
-| `projects list` | | |
-| `projects create` | `--name`, `--source-language` (ID), `--target-languages` (IDs) | `--config` (JSON), `--translation-memory-id` |
-| `projects update` | `--id` | `--name`, `--source-language`, `--target-languages`, `--config` (JSON), `--cdn-public` (`true`/`false`), `--auto-discover-locales` (`true`/`false`), `--context` |
-| `projects get` | `--id` | |
-| `projects delete` | `--id` | |
-| `projects refs` | `--id` | |
-| `projects scorecards` | | `--limit` |
-| `projects budget` | `--id` | |
-| `projects rotate-webhook-secret` | `--id` | |
+| `workflows preview-setup` | `--installation-id` (numeric) or `--gitlab-connection`, `--repository` | `--branches`, `--patterns` (JSON), `--source-language`, `--target-languages`, `--name`, `--translation-memory-id`, `--import` (`ignore`\|`reviewed`\|`translated`) |
+| `workflows setup` | `--installation-id` (numeric) or `--gitlab-connection`, `--repository`, `--preview-hash` | the same as `workflows preview-setup` |
+| `workflows list` | | |
+| `workflows get` | `--id` | |
+| `workflows languages` | `--id`, `--target-languages` | `--base-version` |
+| `workflows runs start` | `--workflow-id` | `--branch`, `--delivery` (`pr`\|`push`) |
+| `workflows runs list` | `--workflow-id` | `--limit`, `--cursor` |
+| `workflows runs get` | `--id` | `--full` |
 | `languages list` | | |
 | `languages get` | `--id` | |
-| `project-languages list` | `--project-id` | |
-| `project-languages add` | `--project-id`, `--name`, `--locale` | `--language-id` |
-| `project-languages remove` | `--project-id`, `--language-id` | |
-| `repositories list` | `--project-id` | |
-| `repositories create` | `--project-id`, `--git-url`, `--provider` | `--branches`, `--github-installation-id`, `--gitlab-connection-id`, `--patterns`, `--import-mode`, `--import-scope` |
-| `repositories update` | `--id` | `--git-url`, `--branches`, `--github-installation-id`, `--gitlab-connection-id`, `--provider`, `--detected-framework`, `--import-mode`, `--import-scope` |
-| `repositories delete` | `--id` | |
-| `repositories detect` | `--id` | |
-| `repositories branches` | `--id` | |
-| `repositories discover` | `--id` | |
-| `repositories translate` | `--id` | `--branch`, `--delivery-mode` (`push`\|`pr`) |
-| `patterns list` | `--repository-id` | |
-| `patterns create` | `--repository-id`, `--pattern`, `--file-format` | `--position` |
-| `patterns update` | `--repository-id`, `--pattern-id` | `--pattern`, `--file-format` |
-| `patterns delete` | `--repository-id`, `--pattern-id` | |
-| `patterns reorder` | `--repository-id`, `--pattern-id`, `--position` | |
-| `patterns bulk` | `--repository-id`, `--patterns` (JSON) | |
-| `patterns path-locale` | `--repository-id`, `--pattern-id`, `--language-id` | `--path-locale`, `--clear` |
 | `github install` | | `--no-wait` |
 | `github install-status` | `--nonce` | |
 | `github installations` | | |
 | `github repos` | `--installation-id` | |
+| `gitlab connections list` | | |
+| `gitlab connections connect` | | `--no-wait` |
+| `gitlab install-status` | `--nonce` | |
+| `gitlab repositories list` | `--connection-id` | `--search` |
 | `github branches` | `--installation-id`, `--owner`, `--repo` | |
 | `github detect` | `--installation-id`, `--owner`, `--repo` | |
-| `gitlab install` | | `--no-wait` |
-| `gitlab install-status` | `--nonce` | |
-| `gitlab connections` | | |
-| `gitlab connection-delete` | `--id` | |
-| `gitlab projects` | `--connection-id` | |
-| `gitlab branches` | `--connection-id`, `--project-id` | |
-| `gitlab detect` | `--connection-id`, `--project-id` | |
-| `glossary list` | `--project-id` | |
-| `glossary create` | `--project-id`, `--source-term`, `--target-term`, `--source-language-id`, `--target-language-id` | `--do-not-translate` |
-| `glossary delete` | `--project-id`, `--entry-id` | |
-| `glossary bulk` | `--project-id`, `--entries` (JSON) | |
-| `glossary preview` | `--project-id`, `--keys` (JSON) | |
-| `style-guides list` | `--project-id` | |
-| `style-guides upsert` | `--project-id`, `--language-id`, `--instructions` | |
-| `style-guides delete` | `--project-id`, `--language-id` | |
-| `style-guides generate` | `--project-id`, `--language-id` | |
-| `style-guides apply` | `--project-id`, `--language-id`, `--generation-id`, `--instructions` | `--context`, `--invalidate-tm` |
-| `style-guides quota` | `--project-id` | |
+| `glossaries list` | | |
+| `glossaries create` | `--name` | |
+| `glossaries get` | `--id` | |
+| `glossaries rename` | `--id`, `--name` | |
+| `glossaries delete` | `--id` | |
+| `glossaries entries` | `--id` | `--query`, `--spelling`, `--source-locale`, `--target-locale`, `--limit`, `--cursor` |
+| `glossaries add-term` | `--id`, `--source-term`, `--source-locale` | `--target <locale>=<term>` (repeat), `--do-not-translate`, `--description`, `--forbid` (repeat) |
+| `glossaries edit-entry` | `--id`, `--entry-id` | `--source-term`, `--target <locale>=<term>` (repeat), `--remove-target` (repeat), `--do-not-translate`\|`--translate`, `--description`\|`--clear-description`, `--forbid` (repeat)\|`--clear-forbidden` |
+| `glossaries delete-entry` | `--id`, `--entry-id` | |
+| `assets list` | | `--type` (`style_guide`\|`context`) |
+| `assets create` | `--name`, `--type` (`style_guide`\|`context`), `--scope` (`global`\|`per_locale`) | |
+| `assets get` | `--id` | |
+| `assets rename` | `--id`, `--name` | |
+| `assets delete` | `--id` | |
+| `assets set-text` | `--id`, `--text` or `--file` | `--locale` (per-locale Asset only), `--invalidate-tm` |
+| `assets delete-text` | `--id` | `--locale` (per-locale Asset only) |
 | `api-keys list` | `--org-id` | |
 | `api-keys create` | `--org-id`, `--name` | |
 | `api-keys revoke` | `--org-id`, `--key-id` | |
 | `members list` | `--org-id` | |
 | `members invite` | `--org-id`, `--email` | `--role` |
 | `members remove` | `--org-id`, `--membership-id` | |
-| `namespaces list` | `--project-id` | |
-| `namespaces update` | `--project-id`, `--namespace-id`, `--name` | |
-| `namespaces delete` | `--project-id`, `--namespace-id` | |
 | `translation-memories list` | | |
 | `translation-memories create` | `--name` | |
 | `translation-memories get` | `--id` | |
@@ -667,67 +411,16 @@ npx @globalize-now/cli-client gitlab detect --connection-id <ID> --project-id <P
 | `translation-memories clear` | `--id` | `--target-locale` |
 | `translation-memories count` | `--id` | `--target-locale` |
 | `translation-memories fresh-count` | `--id`, `--target-locale` | |
-| `translation-memory list` _(deprecated)_ | `--project-id` | `--query`, `--source-language-id`, `--target-language-id`, `--limit`, `--cursor` |
-| `translation-memory delete` _(deprecated)_ | `--project-id`, `--entry-id` | |
-| `translation-memory count` _(deprecated)_ | `--project-id` | `--target-language-id` |
-| `translation-memory fresh-count` _(deprecated)_ | `--project-id`, `--target-language-id` | |
-| `jobs list` | | `--project-id`, `--status`, `--limit`, `--offset` |
-| `jobs get` | `--id` | |
-| `jobs start` | `--id` | |
-| `jobs retry` | `--id` | |
-| `jobs stats` | `--id` | |
-| `jobs qa-report` | `--id` | |
-| `jobs qa-dismiss` | `--id`, `--unit-id`, `--check-type` | `--reason`, `--note` |
-| `jobs qa-undismiss` | `--id`, `--unit-id`, `--check-type` | |
-| `jobs export` | `--id` | `--target-lang` |
-| `jobs export-manifest` | `--id` | |
-| `jobs units` | `--job-id`, `--target-project-language-id` | `--filter`, `--search`, `--limit`, `--cursor` |
-| `jobs unit-get` | `--job-id`, `--unit-id` | |
-| `jobs files` | `--id` | `--limit`, `--cursor` |
-| `jobs redeliver` | `--id` | |
 | `billing balance` | | |
 | `billing ledger` | | `--type`, `--grouped`, `--limit`, `--cursor` |
 
 ---
 
-## Additional Commands: Jobs, Namespaces, Translation Memory & Billing
-
-These command groups manage translation work and account state beyond initial setup. They are less commonly needed during onboarding but available whenever requested.
-
-### Jobs
-
-Translation jobs run a project's pipeline. Inspect, start, retry, and export them:
-
-```bash
-npx @globalize-now/cli-client jobs list --project-id <PROJECT_ID> --json
-npx @globalize-now/cli-client jobs get --id <JOB_ID> --json
-npx @globalize-now/cli-client jobs start --id <JOB_ID> --json
-npx @globalize-now/cli-client jobs stats --id <JOB_ID> --json
-npx @globalize-now/cli-client jobs qa-report --id <JOB_ID> --json
-```
-
-QA findings on a job can be dismissed and restored. `--check-type` identifies the QA check (e.g. `placeholder`, `length`, `terminology`, `formatting`), and `--unit-id` the affected translation unit:
-
-```bash
-npx @globalize-now/cli-client jobs qa-dismiss --id <JOB_ID> --unit-id <UNIT_ID> --check-type <CHECK> --json
-npx @globalize-now/cli-client jobs qa-undismiss --id <JOB_ID> --unit-id <UNIT_ID> --check-type <CHECK> --json
-```
-
-### Namespaces
-
-Namespaces group keys within a project (e.g. per feature or page):
-
-```bash
-npx @globalize-now/cli-client namespaces list --project-id <PROJECT_ID> --json
-npx @globalize-now/cli-client namespaces update --project-id <PROJECT_ID> --namespace-id <NS_ID> --name "common" --json
-npx @globalize-now/cli-client namespaces delete --project-id <PROJECT_ID> --namespace-id <NS_ID> --json
-```
-
-There is no `namespaces create` command — namespaces are created automatically as keys are imported.
+## Additional Commands: Translation Memory & Billing
 
 ### Translation memory
 
-Translation memory (TM) stores prior translations for reuse. **A memory is an organisation-level resource, not a project one** — several projects can be attached to the same memory and then share its entries. Get a project's memory from `projects get` (`translationMemory.id`), or list every memory in the org:
+Translation memory (TM) stores prior translations for reuse. **A memory is an organisation-level resource**: several Workflows and Projects can use the same memory and share its entries. Workflow setup creates one unless `--translation-memory-id` names an existing one. List every memory in the org:
 
 ```bash
 npx @globalize-now/cli-client translation-memories list --json
@@ -752,11 +445,7 @@ npx @globalize-now/cli-client translation-memories clear --id <TM_ID> --target-l
 npx @globalize-now/cli-client translation-memories delete --id <TM_ID> --json
 ```
 
-Attach a new project to an existing memory at creation time with `projects create --translation-memory-id <TM_ID>`; attachment is permanent.
-
-**Destructive operations hit every attached project.** `clear`, `delete-entry` and `delete` act on the shared memory, so entries other projects contributed disappear too. Check `attachedProjectCount` (from `translation-memories list`/`get`) and confirm with the user before clearing or deleting. `translation-memories delete` only works on a memory with no attached projects.
-
-The older project-scoped commands (`translation-memory list|count|fresh-count|delete --project-id`) still work — they resolve the project's memory for you — but they are deprecated, print a warning, and return entries carrying `translationMemoryId` instead of `projectId`. Prefer the `translation-memories` commands above.
+**Destructive operations hit everything that shares the memory.** `clear`, `delete-entry` and `delete` act on the shared memory, so entries other Workflows and Projects contributed disappear too. Check `attachedProjectCount` (from `translation-memories list`/`get`) and confirm with the user before clearing or deleting. `translation-memories delete` only works on a memory with no attached projects.
 
 ### Billing
 
@@ -773,11 +462,10 @@ npx @globalize-now/cli-client billing ledger --json
 
 ## Common Gotchas
 
-- **Always use `--json`**: The CLI auto-detects non-TTY and outputs JSON, but always pass `--json` explicitly when running programmatically for reliability.
-- **IDs are UUIDs (except `--installation-id`)**: All `--id`, `--project-id`, `--org-id`, etc. expect UUID values returned from prior create/list commands. **Two different installation ID flags exist — they take different value types.** `--installation-id` (used by `github repos`, `github branches`, `github detect`) expects the **numeric** GitHub installation ID (the `installationId` field from `github installations --json`, e.g. `122432012`). `--github-installation-id` (used by `repositories create/update`) expects the **UUID** (the `id` field from `github installations --json`). Always capture both IDs from the JSON response.
-- **Project language IDs vs global language IDs**: Glossary (`--source-language-id`, `--target-language-id`) and style guide (`--language-id`) commands use _project language_ UUIDs — the ID of a language within a specific project. Get these from `project-languages list`, not `languages list`. The `translation-memories` commands are the exception: they take plain locales (`--source-locale`, `--target-locale`) because a memory is shared across projects.
-- **GitHub App required for GitHub repos**: When connecting a GitHub repository, use the GitHub App flow (`github installations` / `github install`) to obtain an installation ID and pass it via `--github-installation-id` on `repositories create`. Without this, Globalize cannot access repo contents. Use `github install --no-wait --json` to get the install URL without blocking, present it to the user, then check completion with `github install-status --nonce <NONCE> --json`.
-- **Patterns are managed separately**: After creating a repository, manage locale path patterns via `patterns list/create/update/delete/reorder`. The `--patterns` flag on `repositories create` is only for initial setup. Pattern changes after creation require the pattern CRUD commands.
-- **GitLab uses connections, not installations**: For GitLab repos, use `gitlab connections` (not `github installations`) and pass `--gitlab-connection-id` (not `--github-installation-id`) on `repositories create`. GitLab project IDs are **numeric** (not UUIDs).
-- **Validate languages before project creation**: Always fetch `languages list --json` and match the user's desired locales against the catalog. Use the returned UUIDs for `--source-language` and `--target-languages` — do not pass raw locale codes. Inform the user about any unsupported languages that have no catalog match.
+- **Always use `--json`**: The CLI auto-detects non-TTY and outputs JSON, but always pass `--json` explicitly when running programmatically for reliability. Failures print their JSON on stdout too, with exit code 1.
+- **A GitLab `--repository` is the numeric project id** from `gitlab repositories list` (its `pathWithNamespace` works too); `--gitlab-connection` takes the connection's UUID `id`.
+- **`--installation-id` is GitHub's numeric id**: `workflows preview-setup`, `workflows setup` and the `github repos/branches/detect` commands take the `installationId` field from `github installations --json` (e.g. `122432012`), not its UUID `id`. Every other id is a UUID from a prior command.
+- **Workflows take locale codes**: `--source-language` and `--target-languages` on `workflows` commands are locales (`en`, `pt-BR`). `glossaries`, `assets` and `translation-memories` commands take plain locales too (`--source-locale`, `--target-locale`, `--locale`, `--target <locale>=<term>`).
+- **Repository assets are edited in the repository**: a Workflow whose `definition.assets.source` is `repository` reads its glossary, style guides and context from `docs/` files at the triggering commit (Steps 3 and 4), so a stored glossary or Asset it doesn't name or attach changes nothing for it.
+- **A completed run is not a delivered run**: check each Output's `outcome.status` for `delivered` before reporting the pull request.
 - **Auth in non-interactive contexts**: The CLI does not fall back to interactive login when there's no TTY. Ensure `GLOBALIZE_API_KEY` is set or `~/.globalize/config.json` exists.

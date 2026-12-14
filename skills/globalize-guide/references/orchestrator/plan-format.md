@@ -22,11 +22,13 @@ decisions: .globalize/decisions.md
 
 Stack: **{framework + router}** + **{library}** (variant: `{variant-id}`)
 Branch: {decision summary}
+Existing i18n: {connect | extend | replace | none}
+Footprint: {files edited, moved, deleted, from existing-i18n.md → "Footprint"; for a run with no existing i18n, the setup + candidate file counts and any structural moves}
 
 <!-- Include the Phase 1.5 section only when decisions.scope.globalize === true -->
 ## Phase 1.5 — Globalize account
 Orchestrator-owned steps (main thread, delegated to `globalize-now-account-setup`):
-- [ ] delegate_account_setup
+- [ ] delegate_account_setup   <!-- No GitHub or GitLab remote → stays open until §4.2: signed in after `gh repo create`, or, at §4.2's stop, `[x] — skipped: no GitHub remote` with its sub-items -->
   - [ ] install the Globalize CLI
   - [ ] sign in
   - [ ] verify auth
@@ -112,16 +114,17 @@ Orchestrator-owned steps (§3.6; on `needs_cleanup`, first append `### wrap-clea
 - [ ] report_phase3_summary   <!-- cost estimate, plus every residual and format violation with file + line -->
 
 <!-- Include the Phase 4 section only when decisions.scope.globalize === true -->
-## Phase 4 — Globalize project
+## Phase 4 — Globalize Workflow
 Orchestrator-owned steps (main thread; the last two delegated to `globalize-now-project-setup`):
 - [ ] assemble_globalize_inputs
-- [ ] push_setup   <!-- §4.2: the converted catalogs must be on the remote before Globalize can translate them -->
+- [ ] push_setup   <!-- §4.2: the converted catalogs must be on the remote before Globalize can translate them. No remote or another host → this box and every open Phase 4 box below stay open, `— blocked: no GitHub remote`, so a rerun resumes here -->
 - [ ] delegate_project_setup
-  - [ ] connect the git provider
-  - [ ] reuse the only project or create one
-  - [ ] connect the repo and set catalog patterns
-- [ ] start_first_translation   <!-- done when the project skill reports the first translation started (pull request delivery) -->
+  - [ ] connect GitHub or GitLab (whichever hosts the remote)
+  - [ ] set up the Workflow
+- [ ] start_first_translation   <!-- done when the project skill reports the run started, the pull request into the default branch opened, or why neither happened -->
 ```
+
+**Connect plan** (§1.2b `connect`): omit the Phase 2 and Phase 3 sections entirely. There is no setup worker and nothing to convert. `Stack:` names the existing library and the catalog pattern (`next-intl, messages/{locale}.json`), with no variant. The plan has the Phase 1.5 section (when signed out) and the Phase 4 section only.
 
 ### `decisions.md`
 
@@ -134,8 +137,12 @@ createdAt: <ISO>
 
 # i18n Setup Decisions
 
+## Existing i18n
+**{Connect what you have | Keep {library} and fill the gaps | Full setup}** — {signals summary: library (configured?), catalog pattern, locale count}
+<!-- Only when §1.2b ran. Workers read this section to apply the change contract in existing-i18n.md. -->
+
 ## Library
-**{library}** (recommended; user accepted | user override)
+**{library}** (recommended; user accepted | user override | existing, kept)
 
 ## Scope
 - [x] Setup
@@ -165,7 +172,7 @@ Prefix-based
 <!-- Generating the coding rules and wiring them into CLAUDE.md / AGENTS.md are core steps, not decisions — do not record them here. -->
 
 ## Globalize-now
-- Project name: `{name}`
+- Workflow name: `{name}`
 - Repo provider: GitHub
 - Authenticated org: `{org}`   <!-- recorded after Phase 1.5 sign-in completes -->
 ```

@@ -243,11 +243,11 @@ lint_template() {
   while IFS= read -r item; do
     [ -z "$item" ] && continue
     declared_conditions="$declared_conditions $item"
-  done < <(fm_list conditions)
+  done <<< "$(fm_list conditions)"
   while IFS= read -r item; do
     [ -z "$item" ] && continue
     declared_values="$declared_values $item"
-  done < <(fm_list values)
+  done <<< "$(fm_list values)"
   declared_conditions="$(trim "$declared_conditions")"
   declared_values="$(trim "$declared_values")"
 
@@ -310,7 +310,7 @@ lint_template() {
           name="${name%>>}"
           used_values="$used_values $name"
           valid_lt=$((valid_lt + 1))
-        done < <(printf '%s\n' "$line" | grep -oE '<<[A-Za-z][A-Za-z0-9_]*>>')
+        done <<< "$(printf '%s\n' "$line" | grep -oE '<<[A-Za-z][A-Za-z0-9_]*>>')"
         if [ "$total_lt" -ne "$valid_lt" ]; then
           fail "$tag:$lineno: malformed '<<' — every '<<' must be a <<placeholderName>>: $t"
         fi
@@ -330,7 +330,7 @@ lint_template() {
           elif in_list "$name" "$declared_values"; then
             fail "$tag:$lineno: '$occ' in a code fence names declared value '$name' — placeholders are << >>"
           fi
-        done < <(printf '%s\n' "$line" | grep -oE '\{\{[[:space:]]*[A-Za-z][A-Za-z0-9_]*[[:space:]]*\}\}')
+        done <<< "$(printf '%s\n' "$line" | grep -oE '\{\{[[:space:]]*[A-Za-z][A-Za-z0-9_]*[[:space:]]*\}\}')"
         ;;
     esac
 
