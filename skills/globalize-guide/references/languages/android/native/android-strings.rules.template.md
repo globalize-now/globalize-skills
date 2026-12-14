@@ -221,6 +221,7 @@ action labels with no visible object (`Remove`, `Add`) — say what is acted on;
 Name the referent, never a gender: `Toast shown after a file is deleted`, `Question addressed to the
 signed-in user`, `%1$s is the person who sent the invite` — not `masculine` or `user is male`. The translator
 derives grammatical gender from the noun you name, and a person's gender is unknown at authoring time.
+Name it in the key too — `file_deleted_toast`, not `deleted_toast` — so it survives tools that drop comments.
 
 Android has no `msgctxt`. When the same source text needs **different** translations in different places, give
 it two keys (`action_right_direction`, `answer_right_correct`) — never one shared key.
