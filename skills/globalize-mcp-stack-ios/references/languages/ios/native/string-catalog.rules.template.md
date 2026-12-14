@@ -108,6 +108,8 @@ Text("Book this room", comment: "Button label on the room search results page")
 <!-- /if -->
 A comment is cheap to write and the only signal a translator gets about intent, audience, and placement. Add one to every user-visible string.
 
+**Name who or what the string is about when the text doesn't.** Gendered languages (French, Spanish, Polish, Russian, Hebrew, Arabic, …) make adjectives, participles and verbs agree with the subject or object, so `"Deleted"`, `"Are you sure?"` or `"\(name) invited you"` can't be translated without knowing it. Name the referent — `"Toast shown after a file is deleted"`, `"Question addressed to the signed-in user"`, `"The interpolated name is the person who sent the invite"` — never a gender (`"masculine"`, `"user is male"`): the translator derives grammatical gender from the noun you name, and a person's gender is unknown at authoring time.
+
 ## Keys — literal-as-key is the default; symbolic keys are opt-in
 
 By Apple's default, the **literal source string is the key**:

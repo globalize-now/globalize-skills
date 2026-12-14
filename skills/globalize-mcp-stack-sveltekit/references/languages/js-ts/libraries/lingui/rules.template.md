@@ -11,7 +11,7 @@ template: lingui
 templateVersion: 5
 conditions: [router, perPageCatalogs, localeNavigation, appTarget, ssr]
 values: [catalogPath, sourceLocale, targetLocales, localesModule, formatModule, navModule, navHooksModule, manifestStringsModule, localesBridgeScript]
-budget: { "router == \"app\"": 355, "appTarget == \"browser-extension\"": 335, "default": 345 }
+budget: { "router == \"app\"": 365, "appTarget == \"browser-extension\"": 345, "default": 355 }
 # Never add a value named `locale`: the typed-links block contains `params={{ locale }}`
 # inside a fence, which the template linter would then flag as a `{{ }}` placeholder.
 ---
@@ -32,7 +32,7 @@ Apply these rules as you write code. Every user-visible string must be wrapped b
 
 ```
 Does the string's wording change based on a number (e.g. "3 items" / "1 item", "{n} reviews", "You have {n} messages")?
-  YES → <Plural> in JSX, or t`{count, plural, one {...} other {...}}` in non-JSX
+  YES → <Plural> in JSX, or t({ message: plural(count, { one: '...', other: '...' }) }) in non-JSX
         (see "Plurals, select, and ICU MessageFormat" below)
 
 Is this text rendered in JSX?
@@ -75,6 +75,7 @@ Decide which kind of component you are in before choosing a pattern.
 | `msg` | `@lingui/core/macro` |
 | `t` (standalone) | `@lingui/core/macro` |
 | `ph` (name a placeholder) | `@lingui/core/macro` |
+| `plural`, `select`, `selectOrdinal` (only nested in `t({ message })`) | `@lingui/core/macro` |
 <!-- if: router == "app" -->
 | `setI18n` | `@lingui/react/server` |
 <!-- /if -->
@@ -292,7 +293,7 @@ const { messages } = await import(`../locales/${locale}/messages`)  // wrong —
 
 ## Plurals, select, and ICU MessageFormat
 
-**When to reach for this:** any time a string's wording depends on a number — singular/plural nouns ("item"/"items"), subject-verb agreement ("is"/"are"), anything else count-sensitive. If a count variable *or a literal count* is part of the string, it is a plural string (a number that is not a quantity — `"Version 2"`, `"2FA"` — is not): use `<Plural>` / ICU plural, not `<Trans>` / plain `t`. Write `"1 new message"` as `<Plural value={1} one="# new message" other="# new messages" />` so both forms stay localizable. That includes every `{n} reviews` shape: `` t`${reviewCount} reviews` `` is wrong at 1 in English and at most counts in Slavic languages — write `<Plural value={reviewCount} one="# review" other="# reviews" />`. In JSX prefer the `<Plural>`, `<Select>` and `<SelectOrdinal>` macros — they compile to `<Trans>` with ICU syntax automatically; in non-JSX contexts use ICU syntax inside `t`. Never use a ternary to pick between two separate translation strings.
+**When to reach for this:** any time a string's wording depends on a number — singular/plural nouns ("item"/"items"), subject-verb agreement ("is"/"are"), anything else count-sensitive. If a count variable *or a literal count* is part of the string, it is a plural string (a number that is not a quantity — `"Version 2"`, `"2FA"` — is not): use `<Plural>` / ICU plural, not `<Trans>` / plain `t`. Write `"1 new message"` as `<Plural value={1} one="# new message" other="# new messages" />` so both forms stay localizable. That includes every `{n} reviews` shape: `` t`${reviewCount} reviews` `` is wrong at 1 in English and at most counts in Slavic languages — write `<Plural value={reviewCount} one="# review" other="# reviews" />`. In JSX prefer the `<Plural>`, `<Select>` and `<SelectOrdinal>` macros — they compile to `<Trans>` with ICU syntax automatically; in non-JSX contexts nest `plural()` / `select()` / `selectOrdinal()` inside `t({ message })` — raw ICU text inside `` t`…` `` passes no values, so plurals render `NaN` and `select` always falls to `other`. Never use a ternary to pick between two separate translation strings.
 
 ```tsx
 <Plural value={count} one="# item" other="# items" />
@@ -300,10 +301,11 @@ const { messages } = await import(`../locales/${locale}/messages`)  // wrong —
 <Select value={gender} _male="He liked it" _female="She liked it" other="They liked it" />   // non-`other` choice props need a `_` prefix per SelectChoiceProps
 <SelectOrdinal value={position} one="#st" two="#nd" few="#rd" other="#th" />
 <Trans>You finished in <SelectOrdinal value={position} one="#st" two="#nd" few="#rd" other="#th" /> place.</Trans>
-// Non-JSX — ICU syntax inside t
-t`{count, plural, one {# result} other {# results}}`
-t`{gender, select, male {He liked it} female {She liked it} other {They liked it}}`
-t`{position, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}`
+// Non-JSX — nest the core macro inside t({ message }) so the variable reaches the message
+t({ message: plural(count, { one: "# result", other: "# results" }) })
+t({ message: select(gender, { male: "He liked it", female: "She liked it", other: "They liked it" }) })
+t({ message: selectOrdinal(position, { one: "#st", two: "#nd", few: "#rd", other: "#th" }) })
+t`{count, plural, one {# result} other {# results}}`   // ❌ wrong — no values passed: renders "NaN results"
 count === 1 ? t`item` : t`items`   // ❌ wrong — two messages, broken in many languages
 ```
 
@@ -383,6 +385,7 @@ Before finishing any string wrap, run this checklist. If the string matches a "m
 - **Action labels without a visible object**: "Remove", "Add", "Delete" — the comment should say what is being acted on (e.g., "Remove item from cart")
 - **Strings with placeholders where the placeholder meaning isn't obvious**: `{count} remaining` — remaining what? `Hello, {name}` — is name a person, a project, a pet? If the placeholder is a positional `{0}` (any non-bare expression — see [Naming placeholders](#naming-placeholders)), name it with `ph()` first, then comment only if the *named* value is still ambiguous.
 - **Domain-sensitive terms**: words whose meaning depends on the app's domain. E.g., in a music app, "Track" means a song; in a shipping app, it means package tracking.
+- **Unnamed subject or object**: the string doesn't say *who* acts or *what* is acted on, but gendered languages (French, Spanish, Polish, Russian, Hebrew, Arabic, …) must make adjectives, participles or verbs agree with it. "Deleted", "Saved successfully", "Are you sure?", "Welcome back!", `{name} invited you`. The comment names the referent — see *Name the referent, never a gender* below.
 
 **Should comment** (add unless meaning is obvious from surrounding message):
 - **UI jargon** that a translator might read literally: "Toast", "Drawer", "Badge", "Chip", "Popover"
@@ -399,6 +402,7 @@ Before finishing any string wrap, run this checklist. If the string matches a "m
 - Describe **where it appears and what it refers to**, not what the word means in the source language, in one short sentence under 80 characters. Bad: `"Save — means to store"`. Good: `"Save button in document editor toolbar"`.
 - If the app domain is known, reference it when relevant. Good: `"Park — a parking spot, not a nature park"`.
 - Write comments in the source language (the same language as the string being commented on).
+- **Name the referent, never a gender.** When agreement depends on someone or something the string doesn't name, say who or what it is: `"Toast shown after a file is deleted"`, `"Confirmation question addressed to the signed-in user"`, `"{name} is the person who sent the invite"`. Never write `"masculine"`, `"female user"` or `"subject is male"`: a noun's grammatical gender differs per target language (the translator derives it from the noun you name), and a person's gender is unknown at authoring time — naming "the signed-in user" tells the translator to pick wording that works for anyone. When the app knows the person's gender and the wording must change with it, pass it as a variable and use `select` (see above) instead of a comment.
 
 ### `comment` syntax
 

@@ -36,7 +36,7 @@ Because there are no translator comments, the key name is the translator's only 
 }
 ```
 
-Use `cart_remove_button`, not `remove`; two different "Remove" buttons need distinct keys so they can diverge across languages. (If translator comments would help the project, prefer the default PO format — `paraglide.convert.md` — which supports them; the setup migration is lossless.)
+Use `cart_remove_button`, not `remove`; two different "Remove" buttons need distinct keys so they can diverge across languages. The same goes for strings whose subject or object the text doesn't name — gendered languages must agree with it: `file_deleted_toast`, not `deleted_toast`. Name the thing or person, never a gender. (If translator comments would help the project, prefer the default PO format — `paraglide.convert.md` — which supports them; the setup migration is lossless.)
 
 ## Everything else
 

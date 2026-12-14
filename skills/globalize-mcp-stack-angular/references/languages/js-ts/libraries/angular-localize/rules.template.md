@@ -29,6 +29,7 @@ Apply these rules as you write code. Every user-visible string is marked for tra
 Format: `description@@feature.element.purpose`.
 
 - The description tells the translator where the text appears and what it does ("Button that adds the product to the cart"). Never put `|` in it — Angular reads the text before `|` as a *meaning*, and that changes the message.
+- When the text doesn't name who acts or what is acted on, the description does: gendered languages make adjectives, participles and verbs agree with it ("Deleted", "Are you sure?", an interpolated name followed by "invited you"). Name the referent — "Toast shown after a file is deleted", "Question addressed to the signed-in user", "The interpolated name is the person who sent the invite" — never a gender ("masculine", "user is male"): the translator derives grammatical gender from the noun you name, and a person's gender is unknown at authoring time. When the app knows it and the wording must change, use `select` (below).
 - The ID is lowercase, dot-separated `feature.element.purpose` (`cart.checkout.button`). Never omit it: an automatic ID hashes the source text, so fixing a typo orphans every translation.
 - One ID, one text. Reusing an ID for different text is a duplicate-ID error at extraction. The same ID on identical text in two places is fine.
 - Editing the source text of an existing ID keeps the old translation live until it is retranslated. When the meaning changes, use a new ID.

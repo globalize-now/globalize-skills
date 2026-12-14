@@ -488,6 +488,7 @@ Run this against each string during wrapping. How you handle a match depends on 
 - **Action labels without a visible object**: "Remove", "Add", "Delete" — the comment says what's being acted on.
 - **Strings with placeholders where meaning isn't obvious**: `{count} remaining` — remaining what? `Hello, {name}` — person, project, pet?
 - **Domain-sensitive terms**: words whose meaning depends on the app's domain (from Step 3).
+- **Unnamed subject or object**: the string doesn't say *who* acts or *what* is acted on, but gendered languages (French, Spanish, Polish, Russian, Hebrew, …) must make adjectives, participles or verbs agree with it — "Deleted", "Saved successfully", "Are you sure?", `{name} invited you`. Name the referent, never a gender: `Toast shown after a file is deleted`, `Question addressed to the signed-in user`, `{name} is the person who sent the invite` — not `masculine` or `user is male`. The translator derives grammatical gender from the noun you name, and a person's gender is unknown at authoring time. When the app knows it and the wording must change, use `{gender, select, …}` (Step 6) instead.
 
 **Should comment:**
 
@@ -497,7 +498,7 @@ Run this against each string during wrapping. How you handle a match depends on 
 
 **Skip:**
 
-- **Full sentences with clear meaning.**
+- **Full sentences with clear meaning** — that name who acts and what is acted on.
 - **Strings where the surrounding message makes context obvious** (e.g. `one="# item"` branches of a plural).
 - **Labels matching their form field** (`<label>Email</label>` next to an `<input type="email">`).
 
@@ -670,7 +671,8 @@ After processing all your files, output two values:
 
 2. A separate "ambiguous" list naming keys that matched the must-comment
    checklist (single words, action without visible object, domain-sensitive
-   terms, non-obvious placeholders). Output format:
+   terms, non-obvious placeholders, unnamed subject or object — "Deleted",
+   "Are you sure?"; the context names the referent, never a gender). Output format:
 
 {
   "ambiguous": [
@@ -760,9 +762,9 @@ After all strings are wrapped and catalogs updated, do a final pass for translat
 
 ### When `catalogFormat === 'po'`
 
-1. Scan `locales/{sourceLocale}.po` for entries that match a **must-comment** heuristic (single words, action labels without objects, domain-sensitive terms) **and** have no `#.` description line (or the description is empty).
+1. Scan `locales/{sourceLocale}.po` for entries that match a **must-comment** heuristic (single words, action labels without objects, unnamed subject or object, domain-sensitive terms) **and** have no `#.` description line (or the description is empty).
 2. For each flagged entry, write the description directly into the `.po` file — no source edit needed at this stage. Propagate the same `#.` to every target-locale file so metadata stays identical across locales.
-3. Skip entries whose meaning is obvious (full sentences, labels matching their form field, branches inside plurals).
+3. Skip entries whose meaning is obvious (full sentences that name who acts and what is acted on, labels matching their form field, branches inside plurals).
 4. Do not second-guess descriptions that are already present.
 
 ### When `catalogFormat === 'json'`

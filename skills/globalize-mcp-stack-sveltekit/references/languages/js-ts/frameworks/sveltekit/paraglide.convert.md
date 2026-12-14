@@ -249,6 +249,9 @@ A good `#.` comment answers one of: *Where does this appear? Who reads it? What 
 | `#. Welcome` | `#. Homepage hero heading shown to signed-out visitors` |
 | `#. Button` | `#. Primary CTA on the pricing page — drives sign-up` |
 | `#. Save` | `#. Save button in the document editor toolbar — not Save As` |
+| `#. Deleted` / `#. masculine` | `#. Toast shown after a file is deleted` |
+
+**Name who or what the string is about when the text doesn't.** Gendered languages (French, Spanish, Polish, Russian, Hebrew, …) make adjectives, participles and verbs agree with the subject or object, so "Deleted", "Saved successfully", "Are you sure?" or `{name} invited you` can't be translated without knowing it. Name the referent — `#. Toast shown after a file is deleted`, `#. Question addressed to the signed-in user`, `#. {name} is the person who sent the invite` — never a gender (`#. masculine`, `#. user is male`): the translator derives grammatical gender from the noun you name, and a person's gender is unknown at authoring time. When the app knows it and the wording must change, use `{g, select, …}` instead.
 
 (The plugin drops `#.` from the compiled inlang model, but it persists in the `.po` Globalize imports — that round-trip is the point.)
 

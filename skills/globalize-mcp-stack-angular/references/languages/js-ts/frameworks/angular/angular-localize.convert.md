@@ -17,6 +17,7 @@ Every message gets `description@@id`.
   - Result: `cart.checkout.button`, `cart.remove.title`, `login.email.placeholder`.
   - The same text in two places with the same meaning may share an ID (`common.dialog.cancel`). Different text must never share an ID — extraction reports a duplicate.
 - **Description** — where the text appears and what it does, written for a translator who cannot see the screen: "Button that adds the product to the cart", "Title of the dialog that confirms removing an item". Use the app domain recorded in `.globalize/decisions.md` so the translator knows the context ("in a mobile storefront").
+- **Name who or what the text is about when it doesn't say** — gendered languages make adjectives, participles and verbs agree with it. "Deleted" → "Toast shown after a file is deleted"; "Are you sure?" → "Question addressed to the signed-in user"; "{{ name }} invited you" → "name is the person who sent the invite". Never a gender ("masculine", "user is male"): the translator derives grammatical gender from the noun you name, and a person's gender is unknown here.
 - **Never put `|` in a description.** Angular reads the text before `|` as a *meaning*, which changes the message identity.
 
 ## 2. Template text
