@@ -320,6 +320,8 @@ msgstr "Home"
 
 Write the comment for ambiguous single words, bare action labels, domain-sensitive terms, and anything whose meaning isn't obvious from the string alone (tone, formality, length constraints, where it renders).
 
+**Name who or what the string is about when the text doesn't.** Gendered languages (French, Spanish, Polish, Russian, Hebrew, …) make adjectives, participles and verbs agree with the subject or object, so "Deleted", "Are you sure?" or `{name} invited you` can't be translated without knowing it. Name the referent — `#. Toast shown after a file is deleted`, `#. Question addressed to the signed-in user`, `#. {name} is the person who sent the invite` — never a gender (`#. masculine`, `#. user is male`): the translator derives grammatical gender from the noun you name, and a person's gender is unknown at authoring time. When the app knows it and the wording must change, use `select` (*Plurals, select, ordinal*) instead.
+
 Descriptive key names are **still** good practice — prefer `cart_remove_button` over `remove`, `nav_home_link` over `home` — but with PO the `#.` comment is the primary disambiguation lever, not the only one. Use both.
 <!-- else -->
 
@@ -336,5 +338,5 @@ The only disambiguation lever is a **descriptive key name**. When a bare word co
 }
 ```
 
-Use `cart_remove_button`, not `remove`; `nav_home_link`, not `home`. The key is the translator's only signal about where the string appears and what it refers to, so make it specific for ambiguous single words, bare action labels, and domain-sensitive terms.
+Use `cart_remove_button`, not `remove`; `nav_home_link`, not `home`. The key is the translator's only signal about where the string appears and what it refers to, so make it specific for ambiguous single words, bare action labels, domain-sensitive terms, and strings whose subject or object the text doesn't name — gendered languages must agree with it: `file_deleted_toast`, not `deleted_toast`. Name the thing or person, never a gender.
 <!-- /if -->

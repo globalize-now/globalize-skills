@@ -1077,7 +1077,7 @@ This app is localized with Lingui. Every user-visible string must be wrapped in 
 
 ```
 Does the wording change with a number ("1 item" / "3 items")?
-  YES → <Plural> in JSX, or useLingui()'s t`{count, plural, one {...} other {...}}` elsewhere
+  YES → <Plural> in JSX, or useLingui()'s t({ message: plural(count, { one: '...', other: '...' }) }) elsewhere
 
 Is the text rendered in JSX?
   YES → <Trans>text</Trans>
@@ -1093,7 +1093,7 @@ Is it inside a TanStack Start server-function handler?
   YES → i18n._(msg`text`) with the request's i18n instance — never bare t
 ```
 
-Imports: JSX macros (`Trans`, `Plural`, `Select`) and `useLingui` come from `@lingui/react/macro`; `msg` and `ph` come from `@lingui/core/macro`. The only `t` you use is the one returned by `useLingui()` — never import `t` from `@lingui/core/macro` (it binds a global i18n instance this app doesn't load), and never import from the deprecated `@lingui/macro`.
+Imports: JSX macros (`Trans`, `Plural`, `Select`) and `useLingui` come from `@lingui/react/macro`; `msg`, `ph`, and `plural` / `select` (only ever nested inside `t({ message })` or `msg({ message })`, e.g. `i18n._(msg({ message: plural(count, {...}) }))` in a server function) come from `@lingui/core/macro`. The only `t` you use is the one returned by `useLingui()` — never import `t` from `@lingui/core/macro` (it binds a global i18n instance this app doesn't load), and never import from the deprecated `@lingui/macro`.
 
 ## Patterns
 
@@ -1140,12 +1140,18 @@ Tags inside `<Trans>` have the same problem and no `ph()`: every inline element 
 
 `_t` is consumed by the macro and never reaches the DOM — as long as `lingui.config.ts` carries `macro: { jsxPlaceholderAttribute: '_t' }` (A3). Without it the attribute is silently ignored and rendered onto the element instead.
 
-## Plurals
+## Plurals and select
 
 ```tsx
 <Plural value={count} one="# item" other="# items" />
-// non-JSX (t from useLingui()): t`{count, plural, one {# item} other {# items}}`
+<Select value={gender} _male="He invited you" _female="She invited you" other="They invited you" />
+// non-JSX (t from useLingui()): nest plural() / select() inside t({ message })
+t({ message: plural(count, { one: "# item", other: "# items" }) })
+t({ message: select(gender, { male: "He invited you", female: "She invited you", other: "They invited you" }) })
 ```
+
+- Never write raw ICU text in `` t`…` `` (`` t`{count, plural, …}` ``) — it passes no values: plurals render `NaN`, `select` always picks `other`.
+- In `<Select>`, every case except `other` needs a `_` prefix (`_male`); an unprefixed case is dropped silently.
 
 - `other` is always required — it's the fallback for every language.
 - `#` is the count placeholder; don't repeat the variable name.
@@ -1208,6 +1214,7 @@ Add a comment when the string is ambiguous without seeing the UI:
 - Action labels without a visible object ("Remove" — remove what?).
 - Placeholders whose meaning isn't obvious (`{count} remaining` — remaining what?).
 - Domain-specific terms whose meaning depends on this app's domain.
+- Strings whose subject or object the text doesn't name ("Deleted", "Are you sure?", `{name} invited you`) — gendered languages make adjectives, participles and verbs agree with it. Name the referent, never a gender: `"Toast shown after a file is deleted"`, `"Question addressed to the signed-in user"`, `"{name} is the person who sent the invite"` — not `"masculine"` or `"user is male"`. The translator derives grammatical gender from the noun you name; a person's gender is unknown at authoring time (if the app knows it and the wording must change, use `select` — see *Plurals and select*).
 
 Syntax: `<Trans comment="Main nav link, not the building">Home</Trans>`, `t({ message: 'Clear', comment: 'Clear search input' })`, `msg({ message: 'Save', comment: 'Save document button' })`. Describe where the string appears and what it refers to (not what the word means); keep it under 80 characters.
 
@@ -1344,7 +1351,7 @@ Convert formatting **after** wrapping the strings in the same file — a formatt
 
 ### Translator comments — now, not later
 
-This is the moment the Phase 3 comment rules bite: while wrapping, you're looking at each string in its UI context, which is exactly what the comment must capture. Run the ambiguity check (short strings, bare action labels, unclear placeholders, domain terms) on every wrap and add `comment=` inline. The comments flow into the `.po` files via CI extraction and reach translators through Globalize.
+This is the moment the Phase 3 comment rules bite: while wrapping, you're looking at each string in its UI context, which is exactly what the comment must capture. Run the ambiguity check (short strings, bare action labels, unclear placeholders, domain terms, unnamed subject or object) on every wrap and add `comment=` inline. The comments flow into the `.po` files via CI extraction and reach translators through Globalize.
 
 ### End-of-phase verification
 

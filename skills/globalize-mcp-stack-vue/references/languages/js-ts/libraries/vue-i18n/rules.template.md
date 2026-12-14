@@ -71,7 +71,7 @@ Any time a string's wording depends on a number — singular/plural nouns, subje
 
 <!-- /if -->
 <!-- if: catalogFormat == "po" -->
-`msgid` is the full dot-path used at the call site: `t('Cart.items')` → `msgid "Cart.items"`. ICU goes inside `msgstr`. Never use gettext `msgid_plural` / `msgstr[0]` / `msgstr[1]` — the ICU compiler evaluates a single `msgstr`, and the `Plural-Forms` header is informational only. Give every entry a `#.` description and a `#:` source reference (elided below for brevity — never elide them in a real catalog).
+`msgid` is the full dot-path used at the call site: `t('Cart.items')` → `msgid "Cart.items"`. ICU goes inside `msgstr`. Never use gettext `msgid_plural` / `msgstr[0]` / `msgstr[1]` — the ICU compiler evaluates a single `msgstr`, and the `Plural-Forms` header is informational only. Give every entry a `#.` description and a `#:` source reference (elided below for brevity — never elide them in a real catalog). When the string doesn't name who acts or what is acted on ("Deleted", "Are you sure?"), the `#.` names it — `#. Toast shown after a file is deleted`, never `#. masculine`: gendered languages agree with the referent, and a person's gender is unknown at authoring time.
 
 ```po
 msgid "Cart.items"
