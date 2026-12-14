@@ -1093,7 +1093,7 @@ Is it inside a TanStack Start server-function handler?
   YES → i18n._(msg`text`) with the request's i18n instance — never bare t
 ```
 
-Imports: JSX macros (`Trans`, `Plural`, `Select`) and `useLingui` come from `@lingui/react/macro`; `msg`, `ph`, and `plural` / `select` (only ever nested inside `t({ message })`) come from `@lingui/core/macro`. The only `t` you use is the one returned by `useLingui()` — never import `t` from `@lingui/core/macro` (it binds a global i18n instance this app doesn't load), and never import from the deprecated `@lingui/macro`.
+Imports: JSX macros (`Trans`, `Plural`, `Select`) and `useLingui` come from `@lingui/react/macro`; `msg`, `ph`, and `plural` / `select` (only ever nested inside `t({ message })` or `msg({ message })`, e.g. `i18n._(msg({ message: plural(count, {...}) }))` in a server function) come from `@lingui/core/macro`. The only `t` you use is the one returned by `useLingui()` — never import `t` from `@lingui/core/macro` (it binds a global i18n instance this app doesn't load), and never import from the deprecated `@lingui/macro`.
 
 ## Patterns
 

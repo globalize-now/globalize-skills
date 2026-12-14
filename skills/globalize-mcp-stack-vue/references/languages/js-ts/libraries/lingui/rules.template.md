@@ -75,7 +75,7 @@ Decide which kind of component you are in before choosing a pattern.
 | `msg` | `@lingui/core/macro` |
 | `t` (standalone) | `@lingui/core/macro` |
 | `ph` (name a placeholder) | `@lingui/core/macro` |
-| `plural`, `select`, `selectOrdinal` (only nested in `t({ message })`) | `@lingui/core/macro` |
+| `plural`, `select`, `selectOrdinal` (only nested in `t({ message })` / `msg({ message })`) | `@lingui/core/macro` |
 <!-- if: router == "app" -->
 | `setI18n` | `@lingui/react/server` |
 <!-- /if -->
@@ -293,7 +293,7 @@ const { messages } = await import(`../locales/${locale}/messages`)  // wrong —
 
 ## Plurals, select, and ICU MessageFormat
 
-**When to reach for this:** any time a string's wording depends on a number — singular/plural nouns ("item"/"items"), subject-verb agreement ("is"/"are"), anything else count-sensitive. If a count variable *or a literal count* is part of the string, it is a plural string (a number that is not a quantity — `"Version 2"`, `"2FA"` — is not): use `<Plural>` / ICU plural, not `<Trans>` / plain `t`. Write `"1 new message"` as `<Plural value={1} one="# new message" other="# new messages" />` so both forms stay localizable. That includes every `{n} reviews` shape: `` t`${reviewCount} reviews` `` is wrong at 1 in English and at most counts in Slavic languages — write `<Plural value={reviewCount} one="# review" other="# reviews" />`. In JSX prefer the `<Plural>`, `<Select>` and `<SelectOrdinal>` macros — they compile to `<Trans>` with ICU syntax automatically; in non-JSX contexts nest `plural()` / `select()` / `selectOrdinal()` inside `t({ message })` — raw ICU text inside `` t`…` `` passes no values, so plurals render `NaN` and `select` always falls to `other`. Never use a ternary to pick between two separate translation strings.
+**When to reach for this:** any time a string's wording depends on a number — singular/plural nouns ("item"/"items"), subject-verb agreement ("is"/"are"), anything else count-sensitive. If a count variable *or a literal count* is part of the string, it is a plural string (a number that is not a quantity — `"Version 2"`, `"2FA"` — is not): use `<Plural>` / ICU plural, not `<Trans>` / plain `t`. Write `"1 new message"` as `<Plural value={1} one="# new message" other="# new messages" />` so both forms stay localizable. That includes every `{n} reviews` shape: `` t`${reviewCount} reviews` `` is wrong at 1 in English and at most counts in Slavic languages — write `<Plural value={reviewCount} one="# review" other="# reviews" />`. In JSX prefer the `<Plural>`, `<Select>` and `<SelectOrdinal>` macros — they compile to `<Trans>` with ICU syntax automatically; in non-JSX contexts nest `plural()` / `select()` / `selectOrdinal()` inside `t({ message })` (or `msg({ message })` where the value is in scope) — raw ICU text inside `` t`…` `` passes no values, so plurals render `NaN` and `select` always falls to `other`. Never use a ternary to pick between two separate translation strings.
 
 ```tsx
 <Plural value={count} one="# item" other="# items" />
