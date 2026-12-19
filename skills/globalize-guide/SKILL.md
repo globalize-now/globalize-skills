@@ -60,7 +60,7 @@ Stages 1.5 and 4 run only when Globalize stays in scope (default-on; §1.6). Acc
 
 The Globalize stages (1.5, 4) are never subagents in either mode: they delegate to the `globalize-now-account-setup` / `globalize-now-project-setup` skills via the Skill tool, and the orchestrator never inlines Globalize CLI commands.
 
-**When the Skill tool can't load a sibling skill, read it from disk — never ask the user to reinstall.** A skill installed during this session is on disk but not yet registered with the Skill tool. Read the first of these that exists, in full: `.claude/skills/<name>/SKILL.md`, `.agents/skills/<name>/SKILL.md` (both in the project root), or `<name>/SKILL.md` beside this skill's own directory. Then follow it on the main thread exactly as if the Skill tool had loaded it — same inputs, same steps. Only when none of those files exists, say which skill is missing and give the install command: `npx skills add globalize-now/globalize-skills --skill globalize-guide globalize-now-account-setup globalize-now-project-setup globalize-now-cli-use css-i18n -a claude-code -a universal -y`.
+**When the Skill tool can't load a sibling skill, read it from disk — never ask the user to reinstall.** A skill installed during this session is on disk but not yet registered with the Skill tool. Read the first of these that exists, in full: `.claude/skills/<name>/SKILL.md`, `.agents/skills/<name>/SKILL.md` (both in the project root), or `<name>/SKILL.md` beside this skill's own directory. Then follow it on the main thread exactly as if the Skill tool had loaded it — same inputs, same steps. Only when none of those files exists, say which skill is missing and give the install command: `npx skills add globalize-now/globalize-skills --skill globalize-guide globalize-now-account-setup globalize-now-project-setup globalize-now-cli-use globalize-visual-context css-i18n -a claude-code -a universal -y`.
 
 ### Rules that hold in every phase
 
@@ -317,6 +317,8 @@ Held by a Project → "Your i18n setup is done. Globalize didn't set up a Workfl
 Not started → the same, but say plainly why ("Skipped — not pushed", or the refusal the project skill reported) and that the `globalize-now-cli-use` skill can start it once that is fixed.
 
 No-remote or unsupported host stop → the stop message from §4.2, then: "Once this project is on GitHub, run `globalize-guide` again — it resumes here and finishes connecting Globalize."
+
+A Workflow was set up (every case but a Project or a stop) → end with one offer, never a plan item: "Have screenshots, mockups or character art? The `globalize-visual-context` skill maps them to your strings so Globalize's AI sees where each one appears. Run it now?" Yes → load it as a sibling skill. Headless: name the skill without asking.
 
 ---
 

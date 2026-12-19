@@ -332,6 +332,8 @@ Not started → the same, but say plainly why ("Skipped — not pushed", "Not st
 
 No-remote or unsupported host stop → the stop message from §4.2, then: "Once this project is on GitHub, run `globalize-mcp-guide` again — it resumes here and finishes connecting Globalize."
 
+A Workflow was set up (every case but a Project or a stop) → end with one offer, never a plan item: "Have screenshots, mockups or character art? The `globalize-mcp-visual-context` skill maps them to your strings so Globalize's AI sees where each one appears. Run it now?" Yes → load it like the project skill (`skill://globalize-mcp-visual-context/SKILL.md`). Headless: name the skill without asking.
+
 ---
 
 ## Edge cases
