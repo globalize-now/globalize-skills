@@ -1,0 +1,7 @@
+{
+  "name": "globalize-visual-context",
+  "version": "1.0.0",
+  "description": "Draft or update a repository's Globalize Image map (docs/visual-context.yml) from screenshots and art the developer already has, so translation sees where each string appears.",
+  "tags": ["globalize", "translations", "screenshots", "visual-context", "image-map"],
+  "supportedAgents": ["claude-code"]
+}

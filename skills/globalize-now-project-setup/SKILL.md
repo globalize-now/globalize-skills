@@ -312,3 +312,5 @@ Runs when the supplied inputs carry a `firstTranslationBranch` and Step 3 or 4 g
 ## Next step
 
 The Workflow is published (and, in orchestrated mode, its first translation started or its pull request opened). From here, use the **`globalize-now-cli-use`** skill (or the CLI directly) for ongoing work: following runs, changing languages, glossaries and style guides.
+
+Standalone run → end with one offer: "Have screenshots, mockups or character art? The `globalize-visual-context` skill maps them to your strings so Globalize's AI sees where each one appears. Run it now?" Yes → load that skill. Orchestrated → leave the offer to the caller.

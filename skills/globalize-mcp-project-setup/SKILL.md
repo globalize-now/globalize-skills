@@ -160,3 +160,5 @@ Warnings: {excluded file groups, a declined pattern suggestion, uncommitted chan
 Held by a Project → the summary is the Step 2 stop message.
 
 Then: "Merge the pull request Globalize opens to ship the translations. Ask me any time to check a run (`get_workflow_run`), add languages (`set_workflow_languages`) or start another run (`start_workflow_run`)." On GitLab add: "Globalize's `Globalize` commit status holds a merge only when the project has **Pipelines must succeed** turned on."
+
+Standalone → end with one offer: "Have screenshots, mockups or character art? The `globalize-mcp-visual-context` skill maps them to your strings so Globalize's AI sees where each one appears. Run it now?" Yes → load it with the Skill tool, or read `skill://globalize-mcp-visual-context/SKILL.md` in full and follow it. Orchestrated → leave the offer to the caller.
