@@ -53,6 +53,26 @@ const AUTH_FAILURE_CODES = new Set(["UNAUTHORIZED", "ORG_ACCESS_DENIED"]);
 
 const AUTH_FAILED = "Authentication failed. Check your API key or run `globalise-now-cli auth login`.";
 
+type ValidationDetail = { path: string; errors: { message: string }[] };
+
+function isValidationDetails(details: unknown): details is ValidationDetail[] {
+  return (
+    Array.isArray(details) &&
+    details.every((d) => typeof d?.path === "string" && Array.isArray(d.errors) && d.errors.length > 0)
+  );
+}
+
+/** `CODE: message`, then each invalid field of a `VALIDATION_ERROR`, or any other details as JSON. */
+function describeRefusal(error: ApiErrorBody): string {
+  const head = `${error.code}: ${error.message}`;
+  if (error.details === undefined) return head;
+  if (error.code === "VALIDATION_ERROR" && isValidationDetails(error.details)) {
+    const fields = error.details.map((d) => `${d.path || "(body)"}: ${d.errors.map((e) => e.message).join(", ")}`);
+    return `${head}: ${fields.join("; ")}`;
+  }
+  return `${head} ${JSON.stringify({ details: error.details })}`;
+}
+
 export function extractError(response: Response, error: unknown): string {
   const status = response.status;
   const detail = typeof error === "object" && error !== null ? JSON.stringify(error) : String(error);
@@ -60,9 +80,9 @@ export function extractError(response: Response, error: unknown): string {
   if (status === 401) return AUTH_FAILED;
   if (status === 403) {
     if (!isApiErrorBody(error) || AUTH_FAILURE_CODES.has(error.code)) return AUTH_FAILED;
-    const details = error.details === undefined ? "" : ` ${JSON.stringify({ details: error.details })}`;
-    return `${error.code}: ${error.message}${details}`;
+    return describeRefusal(error);
   }
+  if (status === 400 && isApiErrorBody(error)) return describeRefusal(error);
   if (status === 404) {
     return `Not found: ${detail}`;
   }

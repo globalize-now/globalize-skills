@@ -112,3 +112,72 @@ describe("patterns bulk", () => {
     expect(requests[0].body).toEqual({ patterns: list });
   });
 });
+
+describe("pattern options the API refuses", () => {
+  it("names each invalid field of a 400 VALIDATION_ERROR", async () => {
+    const details = [
+      {
+        path: "options.xmlMapping.rules.0.key",
+        errors: [{ code: "invalid_type", message: "Required", params: {} }],
+      },
+      {
+        path: "options.xmlMapping.rules.0.lengthUnit",
+        errors: [{ code: "custom", message: "lengthUnit needs a lengthLimit", params: {} }],
+      },
+    ];
+    mockApi([
+      {
+        method: "POST",
+        path: `/api/repositories/${REPO}/patterns`,
+        status: 400,
+        body: { code: "VALIDATION_ERROR", message: "Validation failed", statusCode: 400, details },
+      },
+    ]);
+    const { json, exitCode } = await patterns(
+      "create",
+      "--repository-id",
+      REPO,
+      "--pattern",
+      "strings.xml",
+      "--file-format",
+      "xml",
+      "--options",
+      '{"xmlMapping":{"rules":[{"entry":"/r/s","text":".","lengthUnit":"grapheme"}]}}',
+    );
+    expect(exitCode).toBe(1);
+    expect(json).toEqual({
+      error:
+        "VALIDATION_ERROR: Validation failed: options.xmlMapping.rules.0.key: Required; " +
+        "options.xmlMapping.rules.0.lengthUnit: lengthUnit needs a lengthLimit",
+      status: 400,
+      code: "VALIDATION_ERROR",
+      details,
+    });
+  });
+
+  it("prints a 400 REPO_PATTERN_OPTIONS_INVALID with its code, message and details", async () => {
+    const refusal = {
+      code: "REPO_PATTERN_OPTIONS_INVALID",
+      message: "An xml pattern needs options.xmlMapping",
+      statusCode: 400,
+      details: { fileFormat: "xml" },
+    };
+    mockApi([{ method: "PATCH", path: `/api/repositories/${REPO}/patterns/${PATTERN}`, status: 400, body: refusal }]);
+    const { json, exitCode } = await patterns(
+      "update",
+      "--repository-id",
+      REPO,
+      "--pattern-id",
+      PATTERN,
+      "--file-format",
+      "xml",
+    );
+    expect(exitCode).toBe(1);
+    expect(json).toEqual({
+      error: 'REPO_PATTERN_OPTIONS_INVALID: An xml pattern needs options.xmlMapping {"details":{"fileFormat":"xml"}}',
+      status: 400,
+      code: "REPO_PATTERN_OPTIONS_INVALID",
+      details: refusal.details,
+    });
+  });
+});
