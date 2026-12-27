@@ -30005,7 +30005,7 @@ export interface paths {
                         repository: string;
                         /** @description Watched branches, in order; detection reads the first. Default: the repository’s default branch. */
                         branches?: string[];
-                        /** @description Patterns in place of detection’s. With them, no `patterns` need is answered: a setup may sit on a branch with no locale files yet. */
+                        /** @description Patterns in place of detection’s. With them, no `patterns` need but `no_xml_mapping` is answered: a setup may sit on a branch with no locale files yet. */
                         patterns?: {
                             /** @description A locale path pattern with `{locale}` */
                             pattern: string;
@@ -30050,7 +30050,7 @@ export interface paths {
                         repository: number | string;
                         /** @description Watched branches, in order; detection reads the first. Default: the repository’s default branch. */
                         branches?: string[];
-                        /** @description Patterns in place of detection’s. With them, no `patterns` need is answered: a setup may sit on a branch with no locale files yet. */
+                        /** @description Patterns in place of detection’s. With them, no `patterns` need but `no_xml_mapping` is answered: a setup may sit on a branch with no locale files yet. */
                         patterns?: {
                             /** @description A locale path pattern with `{locale}` */
                             pattern: string;
@@ -30163,6 +30163,31 @@ export interface paths {
                                 override: "patterns";
                                 /** @description each gettext domain’s file pattern (`shop/locale/{locale}/LC_MESSAGES/djangojs.po`) with neither a `.pot` nor a source-language catalog */
                                 found: string[];
+                                message: string;
+                            } | {
+                                /** @enum {string} */
+                                code: "no_xml_mapping";
+                                /** @enum {string} */
+                                override: "patterns";
+                                /** @description Each `xml` pattern with no `options.xmlMapping` */
+                                found: string[];
+                                /** @description Every pattern setup would publish: pass them back as `patterns`, each `xml` one with its mapping */
+                                proposed: {
+                                    /** @description A locale path pattern with `{locale}` */
+                                    pattern: string;
+                                    /** @enum {string} */
+                                    format: "json-flat" | "arb" | "xcstrings" | "chrome-messages" | "wxt-i18n" | "json-nested" | "xliff-1" | "xliff-2" | "po" | "yaml-rails" | "android-strings" | "fluent" | "html" | "markdown" | "xml";
+                                    /** @description What the file format can’t say about these files. `placeholders`, for any format: every placeholder syntax the app’s i18n library reads, as a list — `printf` (`%s`, `%1$d`, `%@`), `python-named` (`%(name)s`), `brace` (`{name}`, ICU MessageFormat included), `double-brace` (`{{name}}`, i18next), `percent-brace` (`%{name}`, Rails), `dollar` (`$NAME$`, `$1`). A translation must keep these, and nothing else counts as a placeholder; `[]` means none do. Omit it for the file format’s default. `markdown` also takes `frontmatterPaths`, `extensions` and `directiveAttributes`. `xml` requires `xmlMapping`: `{ language?, rules: [{ entry, key, text, note?, context?, lengthLimit?, lengthUnit? }] }`, as set_upload_xml_mapping takes it. */
+                                    options?: {
+                                        [key: string]: unknown;
+                                    };
+                                    /** @description How this pattern’s files spell a locale, where that differs (`pt-BR` → `pt_BR`) */
+                                    pathLocales?: {
+                                        [key: string]: string;
+                                    };
+                                    /** @description Locale-free source: a file whose strings are read in place of the source-language catalog’s, such as a gettext `.pot` (`locale/{namespace}.pot`); the catalog is then neither read nor written. No `{locale}`; the pattern’s `{namespace}` and wildcards, in the same order. A preview proposes one where detection finds it; passing `patterns` without it clears it. */
+                                    localeFreeSource?: string;
+                                }[];
                                 message: string;
                             })[];
                         } | {
@@ -30374,7 +30399,7 @@ export interface paths {
                         repository: string;
                         /** @description Watched branches, in order; detection reads the first. Default: the repository’s default branch. */
                         branches?: string[];
-                        /** @description Patterns in place of detection’s. With them, no `patterns` need is answered: a setup may sit on a branch with no locale files yet. */
+                        /** @description Patterns in place of detection’s. With them, no `patterns` need but `no_xml_mapping` is answered: a setup may sit on a branch with no locale files yet. */
                         patterns?: {
                             /** @description A locale path pattern with `{locale}` */
                             pattern: string;
@@ -30421,7 +30446,7 @@ export interface paths {
                         repository: number | string;
                         /** @description Watched branches, in order; detection reads the first. Default: the repository’s default branch. */
                         branches?: string[];
-                        /** @description Patterns in place of detection’s. With them, no `patterns` need is answered: a setup may sit on a branch with no locale files yet. */
+                        /** @description Patterns in place of detection’s. With them, no `patterns` need but `no_xml_mapping` is answered: a setup may sit on a branch with no locale files yet. */
                         patterns?: {
                             /** @description A locale path pattern with `{locale}` */
                             pattern: string;
