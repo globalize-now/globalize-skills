@@ -45,12 +45,12 @@ npx @globalize-now/cli-client gitlab xml-mapping-preview \
   --patterns '[{"pattern":"Content/{locale}/strings.xml","format":"xml","options":{"xmlMapping":{"rules":[{"entry":"/root/text","key":"@id","text":"."}]}}}]'
   ```
 
-  Changing it on a published Workflow is done in the Globalize web app's Workflow editor.
+  An `xml` pattern without one, detected or passed, makes `preview-setup` answer the `no_xml_mapping` need: its `proposed` patterns, each `xml` one with its confirmed mapping added, are the `--patterns` to send back. Mapping paths can hold `'`, so keep that JSON in a file and pass `--patterns "$(cat <FILE>)"`. Changing it on a published Workflow is done in the Globalize web app's Workflow editor.
 - **An Upload Workflow**: one mapping reads every `xml` file of every run. Pass it to `workflows upload-setup --xml-mapping`, and replace or remove it with `workflows xml-mapping` (`references/upload-workflows.md`).
 
 ## Refusals
 
 | `code` | Meaning and next step |
 |--------|-----------------------|
-| `VALIDATION_ERROR` (400) | The mapping is malformed, or an `xml` pattern has none. The error names each path, e.g. `options.xmlMapping.rules.0.key: Required`. Fix that field and retry. |
+| `VALIDATION_ERROR` (400) | The mapping is malformed, or an `xml` pattern sent to `patterns` or `repositories` has none. The error names each path, e.g. `options.xmlMapping.rules.0.key: Required`. Fix that field and retry. |
 | `NOT_FOUND` (404) | The preview can't see the installation, connection, repository, ref or file. Recheck them. |
