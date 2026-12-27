@@ -33,7 +33,7 @@ export type WorkflowRun = paths["/api/workflow-runs/{id}"]["get"]["responses"]["
  * definition as an open object; these are the ones its description names.
  */
 interface DefinitionFields {
-  input?: { type?: string };
+  input?: { type?: string; config?: Record<string, unknown> };
   targetLanguages?: Record<string, unknown>;
 }
 
@@ -107,34 +107,71 @@ export async function getWorkflowVersion(client: ApiClient, id: string, number: 
 }
 
 /**
- * Replaces the target languages a Workflow declares, publishing the next
- * version with nothing else changed. The definition is `baseVersion`'s (the
- * current one when absent), and the publish passes that number, so it's
- * refused with 409 `WORKFLOW_BASE_VERSION_STALE` when another version was
- * published since rather than overwriting it. The same languages publish
- * nothing (`published: false`).
+ * Publishes the next version of a Workflow with `change` applied to
+ * `baseVersion`'s definition (the current one when absent), passing that
+ * number, so it's refused with 409 `WORKFLOW_BASE_VERSION_STALE` when another
+ * version was published since rather than overwriting it. A definition that
+ * comes out the same publishes nothing (`published: false`).
  */
+async function publishDefinitionChange(
+  client: ApiClient,
+  id: string,
+  baseVersion: number | undefined,
+  change: (definition: Record<string, unknown>) => Record<string, unknown>,
+) {
+  const base =
+    baseVersion === undefined
+      ? (await getWorkflow(client, id)).currentVersion
+      : await getWorkflowVersion(client, id, baseVersion);
+  if (base.definition === null) {
+    throw new Error(
+      "This caller may not read the Workflow's definition (workflow.view_definition), so cannot change it",
+    );
+  }
+  const { data, error, response } = await client.PUT("/api/workflows/{id}/definition", {
+    params: { path: { id }, query: { baseVersion: base.number } },
+    body: change(base.definition),
+  });
+  if (error) throw apiError(response, error);
+  return data!;
+}
+
+/** Replaces the target languages a Workflow declares, publishing the next version with nothing else changed. */
 export async function setWorkflowLanguages(
   client: ApiClient,
   id: string,
   targetLanguages: string[],
   baseVersion?: number,
 ) {
-  const base =
-    baseVersion === undefined
-      ? (await getWorkflow(client, id)).currentVersion
-      : await getWorkflowVersion(client, id, baseVersion);
-  const { targetLanguages: current } = base.definition as DefinitionFields;
-  const definition = {
-    ...base.definition,
-    targetLanguages: { ...current, declared: targetLanguages },
-  };
-  const { data, error, response } = await client.PUT("/api/workflows/{id}/definition", {
-    params: { path: { id }, query: { baseVersion: base.number } },
-    body: definition,
+  return publishDefinitionChange(client, id, baseVersion, (definition) => ({
+    ...definition,
+    targetLanguages: { ...(definition as DefinitionFields).targetLanguages, declared: targetLanguages },
+  }));
+}
+
+/**
+ * Sets, or with `null` removes, the XML mapping an Upload Workflow reads its
+ * runs' `xml` files with, publishing the next version with nothing else
+ * changed. A repository Workflow declares its mapping with each `xml`
+ * pattern's options instead.
+ */
+export async function setUploadXmlMapping(
+  client: ApiClient,
+  id: string,
+  xmlMapping: XmlMapping | null,
+  baseVersion?: number,
+) {
+  return publishDefinitionChange(client, id, baseVersion, (definition) => {
+    const input = (definition as DefinitionFields).input;
+    if (input?.type !== "upload") {
+      throw new Error(
+        "Only an Upload Workflow takes an XML mapping: a repository Workflow declares it with each xml pattern's options",
+      );
+    }
+    const config: Record<string, unknown> = { ...input.config, xmlMapping };
+    if (xmlMapping === null) delete config.xmlMapping;
+    return { ...definition, input: { ...input, config } };
   });
-  if (error) throw apiError(response, error);
-  return data!;
 }
 
 // ── Runs ────────────────────────────────────────────────────────────────────
@@ -466,6 +503,39 @@ export function register(group: Command, getClient: ClientFactory): void {
           cmdOpts.baseVersion === undefined ? undefined : parsePositiveInt("--base-version", cmdOpts.baseVersion);
         const client = await getClient();
         output(await setWorkflowLanguages(client, cmdOpts.id, splitList(cmdOpts.targetLanguages), baseVersion), opts);
+      } catch (e) {
+        outputError(e, opts);
+      }
+    });
+
+  group
+    .command("xml-mapping")
+    .description(
+      "Set or remove the XML mapping an Upload Workflow reads its xml files with, publishing its next version with nothing else changed",
+    )
+    .requiredOption("--id <id>", "Upload Workflow UUID")
+    .option(
+      "--xml-mapping <json|file>",
+      'The mapping as a JSON object or the path of a file holding one: {"rules":[{"entry","key","text"}]}',
+    )
+    .option("--clear", "Remove the mapping: no file is read as xml")
+    .option(
+      "--base-version <n>",
+      "The version the change starts from (default: the current one); refused if another was published since",
+    )
+    .action(async (cmdOpts, cmd) => {
+      const opts: OutputOptions = cmd.optsWithGlobals();
+      try {
+        if ((cmdOpts.xmlMapping === undefined) === (cmdOpts.clear === undefined)) {
+          throw new Error("Pass exactly one of --xml-mapping and --clear");
+        }
+        const xmlMapping = cmdOpts.clear
+          ? null
+          : (parseJsonObjectFlag("--xml-mapping", cmdOpts.xmlMapping) as XmlMapping);
+        const baseVersion =
+          cmdOpts.baseVersion === undefined ? undefined : parsePositiveInt("--base-version", cmdOpts.baseVersion);
+        const client = await getClient();
+        output(await setUploadXmlMapping(client, cmdOpts.id, xmlMapping, baseVersion), opts);
       } catch (e) {
         outputError(e, opts);
       }

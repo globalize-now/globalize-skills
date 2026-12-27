@@ -679,3 +679,81 @@ describe("workflows upload-setup", () => {
     expect(requests).toEqual([]);
   });
 });
+
+describe("workflows xml-mapping", () => {
+  function uploadDetail(config: Record<string, unknown>) {
+    return {
+      id: WF,
+      name: "strings",
+      currentVersion: {
+        id: "v",
+        number: 5,
+        definition: { ...definition("github", ["fr"]), input: { id: "in-1", type: "upload", config } },
+      },
+    };
+  }
+
+  it("publishes the current definition with the Upload Input's mapping set, passing baseVersion", async () => {
+    const requests = mockApi([
+      { method: "GET", path: `/api/workflows/${WF}`, body: uploadDetail({ other: 1 }) },
+      { method: "PUT", path: `/api/workflows/${WF}/definition`, body: { published: true } },
+    ]);
+    const { json, exitCode } = await workflows("xml-mapping", "--id", WF, "--xml-mapping", JSON.stringify(xmlMapping));
+    expect(exitCode).toBe(0);
+    expect(json).toEqual({ data: { published: true } });
+    const put = requests.find((r) => r.method === "PUT")!;
+    expect(put.query).toEqual({ baseVersion: "5" });
+    expect(put.body).toEqual({
+      ...definition("github", ["fr"]),
+      input: { id: "in-1", type: "upload", config: { other: 1, xmlMapping } },
+    });
+  });
+
+  it("--clear removes the mapping, starting from --base-version", async () => {
+    const requests = mockApi([
+      {
+        method: "GET",
+        path: `/api/workflows/${WF}/versions/4`,
+        body: { ...uploadDetail({ other: 1, xmlMapping }).currentVersion, number: 4 },
+      },
+      { method: "PUT", path: `/api/workflows/${WF}/definition`, body: { published: true } },
+    ]);
+    const { exitCode } = await workflows("xml-mapping", "--id", WF, "--clear", "--base-version", "4");
+    expect(exitCode).toBe(0);
+    const put = requests.find((r) => r.method === "PUT")!;
+    expect(put.query).toEqual({ baseVersion: "4" });
+    expect((put.body as { input: unknown }).input).toEqual({ id: "in-1", type: "upload", config: { other: 1 } });
+  });
+
+  it("refuses a repository Workflow, publishing nothing", async () => {
+    const requests = mockApi([
+      { method: "GET", path: `/api/workflows/${WF}`, body: workflowDetail("github", 3, ["fr"]) },
+    ]);
+    const { json, exitCode } = await workflows("xml-mapping", "--id", WF, "--xml-mapping", JSON.stringify(xmlMapping));
+    expect(exitCode).toBe(1);
+    expect(json.error).toBe(
+      "Only an Upload Workflow takes an XML mapping: a repository Workflow declares it with each xml pattern's options",
+    );
+    expect(requests.map((r) => r.method)).toEqual(["GET"]);
+  });
+
+  it("refuses when the caller may not read the definition, publishing nothing", async () => {
+    const hidden = { ...uploadDetail({}), currentVersion: { id: "v", number: 5, definition: null } };
+    const requests = mockApi([{ method: "GET", path: `/api/workflows/${WF}`, body: hidden }]);
+    const { json, exitCode } = await workflows("xml-mapping", "--id", WF, "--clear");
+    expect(exitCode).toBe(1);
+    expect(json.error).toBe(
+      "This caller may not read the Workflow's definition (workflow.view_definition), so cannot change it",
+    );
+    expect(requests.map((r) => r.method)).toEqual(["GET"]);
+  });
+
+  it("takes exactly one of --xml-mapping and --clear", async () => {
+    const requests = mockApi([]);
+    const neither = await workflows("xml-mapping", "--id", WF);
+    expect(neither.json.error).toBe("Pass exactly one of --xml-mapping and --clear");
+    const both = await workflows("xml-mapping", "--id", WF, "--clear", "--xml-mapping", "{}");
+    expect(both.json.error).toBe("Pass exactly one of --xml-mapping and --clear");
+    expect(requests).toEqual([]);
+  });
+});
