@@ -1,3 +1,6 @@
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { register } from "../src/commands/workflows.js";
 import { mockApi, runCli } from "./helpers.js";
@@ -520,5 +523,159 @@ describe("workflows runs", () => {
     expect(requests[0].query).toEqual({ limit: "1", cursor: "c1" });
     expect(json.data.pagination).toEqual(pagination);
     expect(json.data.data[0]).toMatchObject({ id: RUN, status: "completed", pullRequestUrl: null });
+  });
+});
+
+const xmlMapping = { rules: [{ entry: "/resources/string", key: "@name", text: "." }] };
+
+/** A directory holding `res/strings.xml` and `messages.json`, made the working directory. */
+function uploadDir() {
+  const dir = mkdtempSync(join(tmpdir(), "upload-test-"));
+  mkdirSync(join(dir, "res"));
+  writeFileSync(join(dir, "res", "strings.xml"), '<resources><string name="hi">Hi</string></resources>');
+  writeFileSync(join(dir, "messages.json"), '{"hi":"Hi"}');
+  vi.spyOn(process, "cwd").mockReturnValue(dir);
+  return dir;
+}
+
+describe("workflows upload-setup", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("sends each file's text with its path, the languages and the XML mapping, and summarises the first run", async () => {
+    uploadDir();
+    const requests = mockApi([
+      {
+        method: "POST",
+        path: "/api/workflows/setup/upload",
+        status: 201,
+        body: { workflow: { id: WF, name: "strings" }, run: completedUndeliveredRun },
+      },
+    ]);
+    const { json, exitCode } = await workflows(
+      "upload-setup",
+      "--files",
+      "./res/strings.xml",
+      "messages.json",
+      "--source-language",
+      "en",
+      "--target-languages",
+      "fr,de",
+      "--name",
+      "App strings",
+      "--xml-mapping",
+      JSON.stringify(xmlMapping),
+    );
+    expect(exitCode).toBe(0);
+    expect(requests[0].body).toEqual({
+      files: [
+        { path: "res/strings.xml", content: '<resources><string name="hi">Hi</string></resources>' },
+        { path: "messages.json", content: '{"hi":"Hi"}' },
+      ],
+      sourceLanguage: "en",
+      targetLanguages: ["fr", "de"],
+      name: "App strings",
+      xmlMapping,
+    });
+    expect(json.data.workflow).toEqual({ id: WF, name: "strings" });
+    expect(json.data.run).toMatchObject({ id: RUN, status: "completed", pullRequestUrl: null });
+  });
+
+  it("--publish-only publishes without a run", async () => {
+    uploadDir();
+    const requests = mockApi([
+      { method: "POST", path: "/api/workflows/setup/upload/publish", status: 201, body: { workflow: { id: WF } } },
+    ]);
+    const { json, exitCode } = await workflows(
+      "upload-setup",
+      "--files",
+      "messages.json",
+      "--source-language",
+      "en",
+      "--target-languages",
+      "fr",
+      "--publish-only",
+    );
+    expect(exitCode).toBe(0);
+    expect(json).toEqual({ data: { workflow: { id: WF } } });
+    expect(requests[0].body).toEqual({
+      files: [{ path: "messages.json", content: '{"hi":"Hi"}' }],
+      sourceLanguage: "en",
+      targetLanguages: ["fr"],
+    });
+  });
+
+  it("names each file a 422 UPLOAD_FILE_PROBLEMS refused, and its problems", async () => {
+    uploadDir();
+    const details = {
+      files: [
+        {
+          path: "res/strings.xml",
+          namespace: "res/strings",
+          format: null,
+          guessed: false,
+          stringCount: null,
+          problems: ["unsupported-format"],
+        },
+        {
+          path: "messages.json",
+          namespace: "messages",
+          format: "json-flat",
+          guessed: true,
+          stringCount: 1,
+          problems: [],
+        },
+      ],
+    };
+    mockApi([
+      {
+        method: "POST",
+        path: "/api/workflows/setup/upload",
+        status: 422,
+        body: {
+          code: "UPLOAD_FILE_PROBLEMS",
+          message: "Some of these files can’t be translated; `details.files` names each one’s problems",
+          statusCode: 422,
+          details,
+        },
+      },
+    ]);
+    const { json, exitCode } = await workflows(
+      "upload-setup",
+      "--files",
+      "res/strings.xml",
+      "messages.json",
+      "--source-language",
+      "en",
+      "--target-languages",
+      "fr",
+    );
+    expect(exitCode).toBe(1);
+    expect(json).toEqual({
+      error:
+        "UPLOAD_FILE_PROBLEMS: Some of these files can’t be translated; `details.files` names each one’s problems: " +
+        "res/strings.xml: unsupported-format",
+      status: 422,
+      code: "UPLOAD_FILE_PROBLEMS",
+      details,
+    });
+  });
+
+  it("refuses a file it can't read, sending nothing", async () => {
+    uploadDir();
+    const requests = mockApi([]);
+    const { json, exitCode } = await workflows(
+      "upload-setup",
+      "--files",
+      "missing.json",
+      "--source-language",
+      "en",
+      "--target-languages",
+      "fr",
+    );
+    expect(exitCode).toBe(1);
+    expect(json.error).toBe("Cannot read missing.json");
+    expect(requests).toEqual([]);
   });
 });

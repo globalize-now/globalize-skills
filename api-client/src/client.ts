@@ -62,13 +62,24 @@ function isValidationDetails(details: unknown): details is ValidationDetail[] {
   );
 }
 
-/** `CODE: message`, then each invalid field of a `VALIDATION_ERROR`, or any other details as JSON. */
+type UploadReview = { files: { path: string; problems: string[] }[] };
+
+function isUploadReview(details: unknown): details is UploadReview {
+  const files = (details as UploadReview | null)?.files;
+  return Array.isArray(files) && files.every((f) => typeof f?.path === "string" && Array.isArray(f.problems));
+}
+
+/** `CODE: message`, then each invalid field of a `VALIDATION_ERROR` or each refused file of an `UPLOAD_FILE_PROBLEMS`, or any other details as JSON. */
 function describeRefusal(error: ApiErrorBody): string {
   const head = `${error.code}: ${error.message}`;
   if (error.details === undefined) return head;
   if (error.code === "VALIDATION_ERROR" && isValidationDetails(error.details)) {
     const fields = error.details.map((d) => `${d.path || "(body)"}: ${d.errors.map((e) => e.message).join(", ")}`);
     return `${head}: ${fields.join("; ")}`;
+  }
+  if (error.code === "UPLOAD_FILE_PROBLEMS" && isUploadReview(error.details)) {
+    const files = error.details.files.filter((f) => f.problems.length > 0);
+    return `${head}: ${files.map((f) => `${f.path}: ${f.problems.join(", ")}`).join("; ")}`;
   }
   return `${head} ${JSON.stringify({ details: error.details })}`;
 }
@@ -87,7 +98,7 @@ export function extractError(response: Response, error: unknown): string {
     return `Not found: ${detail}`;
   }
   if (status === 422) {
-    return `Validation error: ${detail}`;
+    return isApiErrorBody(error) ? describeRefusal(error) : `Validation error: ${detail}`;
   }
   if (status >= 500) {
     return "Server error. Try again later.";

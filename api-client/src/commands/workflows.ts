@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { Option, type Command } from "commander";
 import type { ApiClient } from "../client.js";
 import { apiError } from "../client.js";
 import { output, outputError, type OutputOptions } from "../format.js";
 import type { paths } from "../api-types.js";
+import { parseJsonObjectFlag } from "../json-input.js";
 
 type ClientFactory = () => Promise<ApiClient>;
 
@@ -14,6 +17,10 @@ export type GithubWorkflowSetupBody = Exclude<WorkflowSetupBody, { provider: "gi
 export type GitlabWorkflowSetupBody = Extract<WorkflowSetupBody, { provider: "gitlab" }>;
 export type WorkflowSetupPattern = NonNullable<WorkflowSetupBody["patterns"]>[number];
 export type WorkflowImportMode = NonNullable<WorkflowSetupBody["import"]>;
+export type UploadSetupBody =
+  paths["/api/workflows/setup/upload"]["post"]["requestBody"]["content"]["application/json"];
+/** The rules an Upload Workflow reads every `xml` file with: each rule's `entry` path finds the entries, `key` and `text` paths their key and text. */
+export type XmlMapping = NonNullable<UploadSetupBody["xmlMapping"]>;
 export type StartWorkflowRunBody = NonNullable<
   paths["/api/workflows/{id}/runs"]["post"]["requestBody"]
 >["content"]["application/json"];
@@ -53,6 +60,24 @@ export async function previewWorkflowSetup(client: ApiClient, body: WorkflowSetu
 /** Publishes what `previewWorkflowSetup` proposed for the same body, as version 1. Starts no run. */
 export async function setUpWorkflow(client: ApiClient, body: WorkflowSetupBody & { previewHash: string }) {
   const { data, error, response } = await client.POST("/api/workflows/setup", { body });
+  if (error) throw apiError(response, error);
+  return data!;
+}
+
+/**
+ * Publishes an Upload Workflow (one translate Step, no Checks, Gates or
+ * Output) and starts its first run on `files`, which spends credits. Both
+ * happen or neither.
+ */
+export async function setUpUploadWorkflow(client: ApiClient, body: UploadSetupBody) {
+  const { data, error, response } = await client.POST("/api/workflows/setup/upload", { body });
+  if (error) throw apiError(response, error);
+  return data!;
+}
+
+/** Publishes the Upload Workflow `setUpUploadWorkflow` would for the same body, but starts no run and stores no file. */
+export async function publishUploadWorkflow(client: ApiClient, body: UploadSetupBody) {
+  const { data, error, response } = await client.POST("/api/workflows/setup/upload/publish", { body });
   if (error) throw apiError(response, error);
   return data!;
 }
@@ -224,6 +249,27 @@ function parsePatterns(value: string): WorkflowSetupPattern[] {
   return parsed as WorkflowSetupPattern[];
 }
 
+/**
+ * A local file as an Upload takes it: its UTF-8 text, and its path relative to
+ * the working directory (the API names its Namespace after the path without
+ * extension), or just its name when it lies outside.
+ */
+function uploadFileOf(path: string): UploadSetupBody["files"][number] {
+  const cwd = process.cwd();
+  const absolute = isAbsolute(path) ? path : join(cwd, path);
+  let content: string;
+  try {
+    content = readFileSync(absolute, "utf-8");
+  } catch {
+    throw new Error(`Cannot read ${path}`);
+  }
+  const inside = relative(cwd, absolute);
+  return {
+    path: inside.startsWith("..") || isAbsolute(inside) ? basename(absolute) : inside.split(sep).join("/"),
+    content,
+  };
+}
+
 interface SetupOptions {
   installationId?: string;
   gitlabConnection?: string;
@@ -334,6 +380,44 @@ export function register(group: Command, getClient: ClientFactory): void {
         const body = { ...setupBodyOf(cmdOpts), previewHash: cmdOpts.previewHash as string };
         const client = await getClient();
         output(await setUpWorkflow(client, body), opts);
+      } catch (e) {
+        outputError(e, opts);
+      }
+    });
+
+  group
+    .command("upload-setup")
+    .description(
+      "Set up an Upload Workflow from local files and start its first run, which spends credits. --publish-only starts none",
+    )
+    .requiredOption("--files <paths...>", "The files to translate, read as UTF-8 text")
+    .requiredOption("--source-language <locale>", "The language the files are written in")
+    .requiredOption("--target-languages <list>", "The languages to translate them into, comma-separated")
+    .option("--name <name>", "Workflow name (default: the first file's name)")
+    .option(
+      "--xml-mapping <json|file>",
+      'How every xml file is read, as a JSON object or the path of a file holding one: {"rules":[{"entry","key","text"}]}. Without it no file is read as xml',
+    )
+    .option("--publish-only", "Publish the Workflow without starting a run; no file is stored")
+    .action(async (cmdOpts, cmd) => {
+      const opts: OutputOptions = cmd.optsWithGlobals();
+      try {
+        const body: UploadSetupBody = {
+          files: (cmdOpts.files as string[]).map(uploadFileOf),
+          sourceLanguage: cmdOpts.sourceLanguage,
+          targetLanguages: splitList(cmdOpts.targetLanguages),
+        };
+        if (cmdOpts.name !== undefined) body.name = cmdOpts.name;
+        if (cmdOpts.xmlMapping !== undefined) {
+          body.xmlMapping = parseJsonObjectFlag("--xml-mapping", cmdOpts.xmlMapping) as XmlMapping;
+        }
+        const client = await getClient();
+        if (cmdOpts.publishOnly) {
+          output(await publishUploadWorkflow(client, body), opts);
+        } else {
+          const { workflow, run } = await setUpUploadWorkflow(client, body);
+          output({ workflow, run: summariseWorkflowRun(run) }, opts);
+        }
       } catch (e) {
         outputError(e, opts);
       }
