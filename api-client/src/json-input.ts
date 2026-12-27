@@ -25,3 +25,12 @@ export function parseJsonObjectFlag(flag: string, value: string): Record<string,
   }
   return parsed as Record<string, unknown>;
 }
+
+/** An xml-mapping-preview body: the file at `ref`, and the mapping to preview in place of the suggestion, if any. */
+export function xmlMappingPreviewBodyOf(opts: { ref: string; path: string; xmlMapping?: string }) {
+  return {
+    ref: opts.ref,
+    path: opts.path,
+    ...(opts.xmlMapping === undefined ? {} : { xmlMapping: parseJsonObjectFlag("--xml-mapping", opts.xmlMapping) }),
+  };
+}
