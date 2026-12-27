@@ -55,7 +55,7 @@ If no pattern can be determined locally, record it as absent and leave it to Glo
 
 ## File format
 
-When a locale path pattern is determined, also determine the **file format**. The `fileFormat` value must be one of: `json-flat`, `json-nested`, `po`, `xliff-1`, `xliff-2`, `yaml-rails`, `arb`, `xcstrings`, `android-strings`, `chrome-messages`, `wxt-i18n`.
+When a locale path pattern is determined, also determine the **file format**. The `fileFormat` value must be one of: `json-flat`, `json-nested`, `po`, `xliff-1`, `xliff-2`, `yaml-rails`, `arb`, `xcstrings`, `android-strings`, `chrome-messages`, `wxt-i18n`, `xml`.
 
 | Source | fileFormat value |
 |--------|----------------|
@@ -71,6 +71,7 @@ When a locale path pattern is determined, also determine the **file format**. Th
 | **`.arb` files** | `arb` (Flutter Application Resource Bundle) |
 | **`.xcstrings` files** | `xcstrings` (Apple String Catalog) |
 | **`strings.xml` files** | `android-strings` (Android string resources) |
+| **Other `.xml` files** (one per language, neither Android `strings.xml` nor XLIFF) | `xml`, read only through an XML mapping in the pattern's `"options": {"xmlMapping": …}`. Have Globalize suggest the mapping from one of the files and confirm it with the user; never guess one. A file that holds every language at once can't be read as `xml`. |
 | **`_locales/<code>/messages.json`** | `chrome-messages` (browser-extension message catalog — `{key: {message, description, placeholders}}`). Do **not** classify these as `json-nested`: that would treat `description` and `placeholders.*.content` as translatable leaves and corrupt the catalog. |
 | **`locales/<code>.yml` beside a `wxt.config.*`** | `wxt-i18n` (the `@wxt-dev/i18n` authoring format, which compiles to `_locales/`) |
 | **`.json` files** | Inspect content: if all top-level values are strings (`{"greeting": "Hello", "bye": "Goodbye"}`), use `json-flat`. If top-level values contain objects (`{"home": {"greeting": "Hello"}}`), use `json-nested`. |

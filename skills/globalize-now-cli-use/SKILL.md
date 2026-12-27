@@ -10,7 +10,7 @@ description: >-
 
 # Globalize CLI Usage
 
-This skill guides you through managing translation on the [Globalize](https://globalize.now) platform using the CLI (`globalise-now-cli`). A GitHub or `gitlab.com` repository is translated by a **Workflow**: Step 2 sets one up and starts its first translation.
+This skill guides you through managing translation on the [Globalize](https://globalize.now) platform using the CLI (`globalise-now-cli`). A GitHub or `gitlab.com` repository is translated by a **Workflow**: Step 2 sets one up and starts its first translation. Local files with no repository are translated by an **Upload Workflow**: `workflows upload-setup` (`references/upload-workflows.md`).
 
 **Projects are deprecated, and this skill doesn't manage them.** A repository a Project already translates (the older setup) is refused by Workflow setup with `REPOSITORY_HELD_BY_PROJECT`; when that happens, or when the user asks to work on a Project, tell them: "Project **{projectName}** translates this repository, and Projects are deprecated. An organisation admin can move it to a Workflow in the Globalize web app, and it keeps its translations. After that, I can manage it as a Workflow." Then stop that task.
 
@@ -133,7 +133,7 @@ Detection reads the repository's default branch on GitHub or GitLab, not the loc
 | `--translation-memory-id` | An existing memory from `translation-memories list` (default: setup creates one) |
 | `--import` | `ignore` (default), `reviewed` or `translated`: what the first run does with translations already in the repository |
 
-`pathLocales` maps a language to its spelling in the path, for directories like `_locales/pt_BR/`. Pattern formats: `json-flat`, `json-nested`, `po`, `xliff-1`, `xliff-2`, `yaml-rails`, `arb`, `xcstrings`, `android-strings`, `chrome-messages`, `wxt-i18n`, `html`, `markdown`.
+`pathLocales` maps a language to its spelling in the path, for directories like `_locales/pt_BR/`. Pattern formats: `json-flat`, `json-nested`, `po`, `xliff-1`, `xliff-2`, `yaml-rails`, `arb`, `xcstrings`, `android-strings`, `chrome-messages`, `wxt-i18n`, `html`, `markdown`, `xml`. An `xml` pattern (a `.xml` file that is neither Android `strings.xml` nor XLIFF) also needs an XML mapping in its `options`: read `references/xml-mapping.md` before proposing one.
 
 To share an existing translation memory, list the organisation's memories and pass the chosen `id`:
 
@@ -229,7 +229,7 @@ npx @globalize-now/cli-client workflows languages \
 
 This publishes the next version with nothing else changed; the same set publishes nothing (`published: false`). `--base-version <n>` starts from version `n`, and a version published since refuses with `WORKFLOW_BASE_VERSION_STALE` (`details.currentVersion`): read the Workflow again, confirm with the user, retry. `WORKFLOW_DEFINITION_INVALID` lists the problems in `details.issues`.
 
-The CLI changes a Workflow's target languages only; branches, patterns, steps and Outputs are edited in the Globalize web app's Workflow editor.
+The CLI changes a Workflow's target languages, and an Upload Workflow's XML mapping (`workflows xml-mapping`, `references/upload-workflows.md`); branches, patterns, steps and Outputs are edited in the Globalize web app's Workflow editor.
 
 ---
 
@@ -361,9 +361,11 @@ The CLI's Project-keyed commands (`projects`, `project-languages`, `repositories
 | `orgs delete` | `--id` | |
 | `workflows preview-setup` | `--installation-id` (numeric) or `--gitlab-connection`, `--repository` | `--branches`, `--patterns` (JSON), `--source-language`, `--target-languages`, `--name`, `--translation-memory-id`, `--import` (`ignore`\|`reviewed`\|`translated`) |
 | `workflows setup` | `--installation-id` (numeric) or `--gitlab-connection`, `--repository`, `--preview-hash` | the same as `workflows preview-setup` |
+| `workflows upload-setup` | `--files` (paths), `--source-language`, `--target-languages` | `--name`, `--xml-mapping` (JSON or file), `--publish-only` |
 | `workflows list` | | |
 | `workflows get` | `--id` | |
 | `workflows languages` | `--id`, `--target-languages` | `--base-version` |
+| `workflows xml-mapping` | `--id`, `--xml-mapping` (JSON or file) or `--clear` | `--base-version` |
 | `workflows runs start` | `--workflow-id` | `--branch`, `--delivery` (`pr`\|`push`) |
 | `workflows runs list` | `--workflow-id` | `--limit`, `--cursor` |
 | `workflows runs get` | `--id` | `--full` |
@@ -379,6 +381,8 @@ The CLI's Project-keyed commands (`projects`, `project-languages`, `repositories
 | `gitlab repositories list` | `--connection-id` | `--search` |
 | `github branches` | `--installation-id`, `--owner`, `--repo` | |
 | `github detect` | `--installation-id`, `--owner`, `--repo` | |
+| `github xml-mapping-preview` | `--installation-id`, `--owner`, `--repo`, `--ref`, `--path` | `--xml-mapping` (JSON or file) |
+| `gitlab xml-mapping-preview` | `--connection-id`, `--project-id`, `--ref`, `--path` | `--xml-mapping` (JSON or file) |
 | `glossaries list` | | |
 | `glossaries create` | `--name` | |
 | `glossaries get` | `--id` | |
