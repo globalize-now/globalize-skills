@@ -22,8 +22,10 @@ export const FILE_FORMATS = [
   "android-strings",
   "chrome-messages",
   "wxt-i18n",
+  "fluent",
   "html",
   "markdown",
+  "xml",
 ] as const satisfies readonly FileFormat[];
 
 // Compile-time drift guard. `satisfies` above rejects an INVALID entry; this

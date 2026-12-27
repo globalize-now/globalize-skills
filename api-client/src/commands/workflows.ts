@@ -159,6 +159,7 @@ export function summariseWorkflowRun(run: WorkflowRun) {
   const { trigger } = run;
   const pullRequestUrl =
     run.outputs.flatMap((o) => {
+      if (!("outcome" in o)) return [];
       const outcome = o.outcome as { status?: string; pullRequest?: { url?: string } } | null;
       return isRepositoryType(o.type) && outcome?.status === "delivered" && outcome.pullRequest?.url
         ? [outcome.pullRequest.url]
@@ -187,7 +188,8 @@ export function summariseWorkflowRun(run: WorkflowRun) {
         failed: sum("failed"),
       };
     }),
-    outputs: run.outputs.map((o) => ({ id: o.id, type: o.type, outcome: o.outcome })),
+    // A caller without `run.view_full` gets the limited run: its Outputs carry no outcome.
+    outputs: run.outputs.map((o) => ({ id: o.id, type: o.type, ...("outcome" in o ? { outcome: o.outcome } : {}) })),
     pullRequestUrl,
     createdAt: run.createdAt,
     updatedAt: run.updatedAt,
