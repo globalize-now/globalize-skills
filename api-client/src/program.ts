@@ -76,7 +76,8 @@ export function createProgram(getClient: () => Promise<ApiClient>): Command {
     { name: "jobs", description: "Manage translation jobs", register: registerJobs },
     {
       name: "workflows",
-      description: "Set up GitHub Workflows, change their languages, and start and follow their runs",
+      description:
+        "Set up GitHub, GitLab and Upload Workflows, change their languages, and start and follow their runs",
       register: registerWorkflows,
     },
     { name: "namespaces", description: "Manage project namespaces", register: registerNamespaces },

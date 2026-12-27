@@ -4,6 +4,7 @@ import type { ApiClient } from "../client.js";
 import { apiError } from "../client.js";
 import { openInBrowser } from "../device-auth.js";
 import { output, outputError, type OutputOptions } from "../format.js";
+import { xmlMappingPreviewBodyOf } from "../json-input.js";
 
 type ClientFactory = () => Promise<ApiClient>;
 
@@ -61,6 +62,25 @@ export async function detectGitlabProject(client: ApiClient, connectionId: strin
     params: { path: { id: connectionId, projectId } },
     body: {},
   });
+  if (error) throw apiError(response, error);
+  return data!;
+}
+
+/**
+ * Suggests an XML mapping for the project's file at `ref` and previews the
+ * entries it reads; with `xmlMapping`, previews that one in place of the
+ * suggestion. Reads only.
+ */
+export async function previewGitlabXmlMapping(
+  client: ApiClient,
+  connectionId: string,
+  projectId: number,
+  body: { ref: string; path: string; xmlMapping?: Record<string, unknown> },
+) {
+  const { data, error, response } = await client.POST(
+    "/api/gitlab/connections/{id}/projects/{projectId}/xml-mapping-preview",
+    { params: { path: { id: connectionId, projectId } }, body },
+  );
   if (error) throw apiError(response, error);
   return data!;
 }
@@ -251,6 +271,30 @@ export function register(group: Command, getClient: ClientFactory): void {
       try {
         const client = await getClient();
         output(await detectGitlabProject(client, cmdOpts.connectionId, parseProjectId(cmdOpts.projectId)), opts);
+      } catch (e) {
+        outputError(e, opts);
+      }
+    });
+
+  group
+    .command("xml-mapping-preview")
+    .description(
+      "Suggest an XML mapping for a project file and preview what it reads, or preview --xml-mapping instead. Reads only",
+    )
+    .requiredOption("--connection-id <id>", "GitLab connection ID")
+    .requiredOption("--project-id <id>", "GitLab project ID (numeric)")
+    .requiredOption("--ref <ref>", "Branch, tag or commit")
+    .requiredOption("--path <path>", "The xml file, from the repository root")
+    .option("--xml-mapping <json|file>", "A mapping to preview in place of the suggestion, as JSON or a file")
+    .action(async (cmdOpts, cmd) => {
+      const opts: OutputOptions = cmd.optsWithGlobals();
+      try {
+        const body = xmlMappingPreviewBodyOf(cmdOpts);
+        const client = await getClient();
+        output(
+          await previewGitlabXmlMapping(client, cmdOpts.connectionId, parseProjectId(cmdOpts.projectId), body),
+          opts,
+        );
       } catch (e) {
         outputError(e, opts);
       }

@@ -4,6 +4,7 @@ import type { ApiClient } from "../client.js";
 import { apiError } from "../client.js";
 import { openInBrowser } from "../device-auth.js";
 import { output, outputError, type OutputOptions } from "../format.js";
+import { xmlMappingPreviewBodyOf } from "../json-input.js";
 
 type ClientFactory = () => Promise<ApiClient>;
 
@@ -53,6 +54,26 @@ export async function detectGithubRepo(client: ApiClient, installationId: string
       params: { path: { installationId, owner, repo } },
       body: {},
     },
+  );
+  if (error) throw apiError(response, error);
+  return data!;
+}
+
+/**
+ * Suggests an XML mapping for the repository's file at `ref` and previews the
+ * entries it reads; with `xmlMapping`, previews that one in place of the
+ * suggestion. Reads only.
+ */
+export async function previewGithubXmlMapping(
+  client: ApiClient,
+  installationId: string,
+  owner: string,
+  repo: string,
+  body: { ref: string; path: string; xmlMapping?: Record<string, unknown> },
+) {
+  const { data, error, response } = await client.POST(
+    "/api/github/installations/{installationId}/repos/{owner}/{repo}/xml-mapping-preview",
+    { params: { path: { installationId, owner, repo } }, body },
   );
   if (error) throw apiError(response, error);
   return data!;
@@ -175,6 +196,28 @@ export function register(group: Command, getClient: ClientFactory): void {
       try {
         const client = await getClient();
         output(await detectGithubRepo(client, cmdOpts.installationId, cmdOpts.owner, cmdOpts.repo), opts);
+      } catch (e) {
+        outputError(e, opts);
+      }
+    });
+
+  group
+    .command("xml-mapping-preview")
+    .description(
+      "Suggest an XML mapping for a repository file and preview what it reads, or preview --xml-mapping instead. Reads only",
+    )
+    .requiredOption("--installation-id <id>", "GitHub installation ID")
+    .requiredOption("--owner <owner>", "Repository owner")
+    .requiredOption("--repo <repo>", "Repository name")
+    .requiredOption("--ref <ref>", "Branch, tag or commit")
+    .requiredOption("--path <path>", "The xml file, from the repository root")
+    .option("--xml-mapping <json|file>", "A mapping to preview in place of the suggestion, as JSON or a file")
+    .action(async (cmdOpts, cmd) => {
+      const opts: OutputOptions = cmd.optsWithGlobals();
+      try {
+        const body = xmlMappingPreviewBodyOf(cmdOpts);
+        const client = await getClient();
+        output(await previewGithubXmlMapping(client, cmdOpts.installationId, cmdOpts.owner, cmdOpts.repo, body), opts);
       } catch (e) {
         outputError(e, opts);
       }

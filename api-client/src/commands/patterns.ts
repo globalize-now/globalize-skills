@@ -3,8 +3,20 @@ import type { ApiClient } from "../client.js";
 import { apiError } from "../client.js";
 import { output, outputError, type OutputOptions } from "../format.js";
 import { FILE_FORMATS, type FileFormat } from "../file-formats.js";
+import { parseJsonObjectFlag } from "../json-input.js";
+import type { paths } from "../api-types.js";
 
 type ClientFactory = () => Promise<ApiClient>;
+
+/** A pattern as the API creates it: `options` hold what the format can't say, `xml`'s `xmlMapping` included. */
+export type PatternInput = NonNullable<
+  paths["/api/repositories/{id}/patterns"]["post"]["requestBody"]
+>["content"]["application/json"];
+export type PatternOptions = NonNullable<PatternInput["options"]>;
+
+const OPTIONS_HELP =
+  'Format options as a JSON object or the path of a file holding one, e.g. {"placeholders":["brace"]}; ' +
+  'xml requires {"xmlMapping":{"rules":[{"entry","key","text"}]}}';
 
 export async function listPatterns(client: ApiClient, repositoryId: string) {
   const { data, error, response } = await client.GET("/api/repositories/{id}/patterns", {
@@ -20,10 +32,11 @@ export async function createPattern(
   pattern: string,
   fileFormat: FileFormat,
   position?: number,
+  options?: PatternOptions,
 ) {
   const { data, error, response } = await client.POST("/api/repositories/{id}/patterns", {
     params: { path: { id: repositoryId } },
-    body: { pattern, fileFormat, position },
+    body: { pattern, fileFormat, position, options },
   });
   if (error) throw apiError(response, error);
   return data!;
@@ -36,6 +49,7 @@ export async function updatePattern(
   updates: {
     pattern?: string;
     fileFormat?: FileFormat;
+    options?: PatternOptions;
   },
 ) {
   const { data, error, response } = await client.PATCH("/api/repositories/{repoId}/patterns/{patternId}", {
@@ -66,10 +80,7 @@ export async function reorderPattern(client: ApiClient, repositoryId: string, pa
 export async function bulkCreatePatterns(
   client: ApiClient,
   repositoryId: string,
-  patterns: {
-    pattern: string;
-    fileFormat: FileFormat;
-  }[],
+  patterns: Pick<PatternInput, "pattern" | "fileFormat" | "options">[],
 ) {
   const { data, error, response } = await client.POST("/api/repositories/{id}/patterns/bulk", {
     params: { path: { id: repositoryId } },
@@ -122,12 +133,22 @@ export function register(group: Command, getClient: ClientFactory): void {
     .requiredOption("--pattern <pattern>", "Locale path pattern")
     .addOption(new Option("--file-format <format>", "File format").choices(FILE_FORMATS).makeOptionMandatory())
     .option("--position <n>", "Position", parseInt)
+    .option("--options <json|file>", OPTIONS_HELP)
     .action(async (cmdOpts, cmd) => {
       const opts: OutputOptions = cmd.optsWithGlobals();
       try {
+        const options =
+          cmdOpts.options === undefined ? undefined : parseJsonObjectFlag("--options", cmdOpts.options as string);
         const client = await getClient();
         output(
-          await createPattern(client, cmdOpts.repositoryId, cmdOpts.pattern, cmdOpts.fileFormat, cmdOpts.position),
+          await createPattern(
+            client,
+            cmdOpts.repositoryId,
+            cmdOpts.pattern,
+            cmdOpts.fileFormat,
+            cmdOpts.position,
+            options,
+          ),
           opts,
         );
       } catch (e) {
@@ -142,13 +163,16 @@ export function register(group: Command, getClient: ClientFactory): void {
     .requiredOption("--pattern-id <id>", "Pattern UUID")
     .option("--pattern <pattern>", "Locale path pattern")
     .addOption(new Option("--file-format <format>", "File format").choices(FILE_FORMATS))
+    .option("--options <json|file>", `${OPTIONS_HELP}. Replaces the pattern's options`)
     .action(async (cmdOpts, cmd) => {
       const opts: OutputOptions = cmd.optsWithGlobals();
       try {
-        const client = await getClient();
-        const updates: Record<string, unknown> = {};
+        const updates: Parameters<typeof updatePattern>[3] = {};
         if (cmdOpts.pattern !== undefined) updates.pattern = cmdOpts.pattern;
         if (cmdOpts.fileFormat !== undefined) updates.fileFormat = cmdOpts.fileFormat;
+        if (cmdOpts.options !== undefined)
+          updates.options = parseJsonObjectFlag("--options", cmdOpts.options as string);
+        const client = await getClient();
         output(await updatePattern(client, cmdOpts.repositoryId, cmdOpts.patternId, updates), opts);
       } catch (e) {
         outputError(e, opts);
@@ -190,12 +214,12 @@ export function register(group: Command, getClient: ClientFactory): void {
     .command("bulk")
     .description("Bulk create patterns (skips existing)")
     .requiredOption("--repository-id <id>", "Repository UUID")
-    .requiredOption("--patterns <json>", "Patterns as JSON array of {pattern, fileFormat}")
+    .requiredOption("--patterns <json>", "Patterns as JSON array of {pattern, fileFormat, options?}")
     .action(async (cmdOpts, cmd) => {
       const opts: OutputOptions = cmd.optsWithGlobals();
       try {
         const client = await getClient();
-        let patterns: { pattern: string; fileFormat: FileFormat }[];
+        let patterns: Parameters<typeof bulkCreatePatterns>[2];
         try {
           patterns = JSON.parse(cmdOpts.patterns);
         } catch {

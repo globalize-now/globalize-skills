@@ -50,6 +50,7 @@ Global options:
 | **languages** | `list`, `get` | Browse the language catalog |
 | **project-languages** | `list`, `add`, `remove` | Configure languages on a project |
 | **repositories** | `list`, `create`, `delete`, `detect` | Connect and scan git repositories |
+| **patterns** | `list`, `create`, `update`, `delete`, `reorder`, `bulk`, `path-locale` | A repository's locale file patterns and their `--options` (an `xml` pattern's XML mapping) |
 | **glossaries** | `list`, `create`, `get`, `rename`, `delete`, `entries`, `add-term`, `edit-entry`, `delete-entry` | Manage the organisation's glossaries and their entries |
 | **assets** | `list`, `create`, `get`, `rename`, `delete`, `set-text`, `delete-text` | Manage the organisation's style guides and contexts |
 | **glossary** | `list`, `create`, `bulk`, `preview`, `delete` | (deprecated: use `glossaries`) Project-scoped glossary |
@@ -58,7 +59,8 @@ Global options:
 | **members** | `list`, `invite`, `remove` | Manage organisation members |
 | **gitlab connections** | `list` (default), `connect` | List the organisation's GitLab connections, or connect another via OAuth |
 | **gitlab repositories** | `list` | The GitLab repositories a connection can reach, with `--search` |
-| **workflows** | `preview-setup`, `setup`, `list`, `get`, `languages` | Set up a GitHub or GitLab Workflow and change its target languages |
+| **github** / **gitlab** | `xml-mapping-preview` | Suggest an XML mapping for a repository's xml file and preview what it reads |
+| **workflows** | `preview-setup`, `setup`, `upload-setup`, `list`, `get`, `languages`, `xml-mapping` | Set up a GitHub, GitLab or Upload Workflow, change its target languages, and set an Upload Workflow's XML mapping |
 | **workflows runs** | `start`, `list`, `get` | Start a Workflow run and follow it |
 
 ### Examples
@@ -131,13 +133,41 @@ globalise-now-cli workflows runs start --workflow-id <workflow-id>
 globalise-now-cli workflows runs get --id <run-id>
 ```
 
+### XML files
+
+An `xml` file is read only through an XML mapping: `{"language"?, "rules": [{"entry", "key", "text", "note"?, "context"?, "lengthLimit"?, "lengthUnit"?}]}`, 1 to 20 rules: each rule's `entry` path finds the elements that are entries, and its `key` and `text` paths, relative to the entry, find each one's key and text. A repository declares it per pattern, in the pattern's `options.xmlMapping`; an Upload Workflow holds one for all its files. Every flag that takes a mapping or options takes inline JSON or the path of a file holding it.
+
+```bash
+# Let Globalize suggest a mapping for a repository's file, then preview what a mapping reads (writes nothing)
+globalise-now-cli github xml-mapping-preview --installation-id 12345 --owner acme --repo web \
+  --ref main --path res/strings.xml
+globalise-now-cli gitlab xml-mapping-preview --connection-id <connection-id> --project-id 1234 \
+  --ref main --path res/strings.xml --xml-mapping mapping.json
+
+# Declare it on a repository's pattern; preview-setup and setup take the same options per pattern
+globalise-now-cli patterns create --repository-id <repository-id> --pattern "res/{locale}/strings.xml" --file-format xml \
+  --options '{"xmlMapping":{"rules":[{"entry":"/resources/string","key":"@name","text":"."}]}}'
+globalise-now-cli patterns update --repository-id <repository-id> --pattern-id <pattern-id> --options options.json
+
+# Upload setup: translate local files without a repository. Publishes the Workflow and starts its first
+# run (spends credits); --publish-only publishes it without starting a run, and stores no file
+globalise-now-cli workflows upload-setup --files locales/en.json res/strings.xml \
+  --source-language en --target-languages fr,de --xml-mapping mapping.json
+
+# Replace or remove an Upload Workflow's mapping (publishes a new version)
+globalise-now-cli workflows xml-mapping --id <workflow-id> --xml-mapping mapping.json
+globalise-now-cli workflows xml-mapping --id <workflow-id> --clear
+```
+
+Without a mapping, an Upload file is never read as xml. Upload setup refuses files it cannot read with `UPLOAD_FILE_PROBLEMS`, naming each file's problems. A repository Workflow's mapping lives with its patterns, so `workflows xml-mapping` refuses one.
+
 A `completed` run has finished translating; it does not mean the translations were delivered. Check each Output's `outcome` (null until it has run, then `delivered`, `failed` or `skipped`). `runs get --full` prints the whole run.
 
 `projects create` prints a notice on stderr: a GitHub repository with no Project is set up with `workflows preview-setup` and `workflows setup`, and installed Globalize skills are updated with `npx skills update`. It still creates the Project, and stdout is unchanged, so `--json` output parses as before. Other `projects` commands print no notice.
 
 ### Errors
 
-A failed command exits 1. In JSON mode (`--json`, or whenever stdout isn't a terminal) it prints `{ "error": "<message>", "status": <http status>, "code": "<API code>", "details": … }`, with `code` and `details` as the API answered them; for example a 409 `REPOSITORY_HELD_BY_PROJECT` names the Project in `details`. A 401, or a 403 `ORG_ACCESS_DENIED`, reads "Authentication failed"; any other 403 keeps its code and message, for example `FEATURE_REQUIRED`, `WORKFLOW_GATE_ADMIN_REQUIRED`, or `FORBIDDEN`, which to an API key is a role refusal such as `FORBIDDEN: Admin access required` when a member's key deletes a glossary or an Asset (the API's non-membership `FORBIDDEN` answers session and OAuth callers only: a key is bound to its organisation).
+A failed command exits 1. In JSON mode (`--json`, or whenever stdout isn't a terminal) it prints `{ "error": "<message>", "status": <http status>, "code": "<API code>", "details": … }`, with `code` and `details` as the API answered them; for example a 409 `REPOSITORY_HELD_BY_PROJECT` names the Project in `details`. A 400 reads `<code>: <message>` with what it refused, for example `VALIDATION_ERROR: Validation failed: options.xmlMapping.rules.0.key: Required`; a 422 likewise, for example `UPLOAD_FILE_PROBLEMS: …: strings.xml: cant-parse`. A 401, or a 403 `ORG_ACCESS_DENIED`, reads "Authentication failed"; any other 403 keeps its code and message, for example `FEATURE_REQUIRED`, `WORKFLOW_GATE_ADMIN_REQUIRED`, or `FORBIDDEN`, which to an API key is a role refusal such as `FORBIDDEN: Admin access required` when a member's key deletes a glossary or an Asset (the API's non-membership `FORBIDDEN` answers session and OAuth callers only: a key is bound to its organisation).
 
 Every request sends `User-Agent: globalize-cli-client/<version>`.
 
@@ -174,14 +204,16 @@ const project = await createProject(client, "My App", "en", ["fr", "de"]);
 | Languages | `listLanguages`, `getLanguage` |
 | Project Languages | `listProjectLanguages`, `addProjectLanguage`, `removeProjectLanguage` |
 | Repositories | `listRepositories`, `createRepository`, `deleteRepository`, `detectRepository` |
+| Patterns | `listPatterns`, `createPattern`, `updatePattern`, `deletePattern`, `reorderPattern`, `bulkCreatePatterns`, `setPatternPathLocale` |
+| GitHub | `detectGithubRepo`, `previewGithubXmlMapping` |
 | Glossaries | `listGlossaries`, `createGlossary`, `getGlossary`, `renameGlossary`, `deleteGlossary`, `listGlossaryEntries`, `addGlossaryEntry`, `editGlossaryEntry`, `deleteGlossaryEntryById` |
 | Assets | `listAssets`, `createAsset`, `getAsset`, `renameAsset`, `deleteAsset`, `putAssetText`, `deleteAssetText` |
 | Glossary (deprecated) | `listGlossary`, `createGlossaryEntry`, `deleteGlossaryEntry` |
 | Style Guides (deprecated) | `listStyleGuides`, `upsertStyleGuide`, `deleteStyleGuide` |
 | API Keys | `listApiKeys`, `createApiKey`, `revokeApiKey` |
 | Members | `listMembers`, `inviteMember`, `removeMember` |
-| GitLab | `startGitlabInstall`, `pollGitlabInstallStatus`, `listGitlabConnections`, `deleteGitlabConnection`, `listGitlabProjects`, `listGitlabProjectBranches`, `detectGitlabProject` |
-| Workflows | `previewWorkflowSetup`, `setUpWorkflow`, `listWorkflows`, `getWorkflow`, `getWorkflowVersion`, `setWorkflowLanguages`, `startWorkflowRun`, `getWorkflowRun`, `listWorkflowRuns`, `summariseWorkflowRun` |
+| GitLab | `startGitlabInstall`, `pollGitlabInstallStatus`, `listGitlabConnections`, `deleteGitlabConnection`, `listGitlabProjects`, `listGitlabProjectBranches`, `detectGitlabProject`, `previewGitlabXmlMapping` |
+| Workflows | `previewWorkflowSetup`, `setUpWorkflow`, `setUpUploadWorkflow`, `publishUploadWorkflow`, `setUploadXmlMapping`, `listWorkflows`, `getWorkflow`, `getWorkflowVersion`, `setWorkflowLanguages`, `startWorkflowRun`, `getWorkflowRun`, `listWorkflowRuns`, `summariseWorkflowRun` |
 
 ## Development
 

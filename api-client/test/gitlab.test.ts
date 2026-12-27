@@ -97,3 +97,33 @@ describe("gitlab branches", () => {
     expect(requests).toHaveLength(0);
   });
 });
+
+describe("gitlab xml-mapping-preview", () => {
+  it("asks for a suggestion for a project's file at a ref, or previews a given mapping", async () => {
+    const xmlMapping = { rules: [{ entry: "/resources/string", key: "@name", text: "." }] };
+    const preview = { suggestion: { rules: [] }, preview: { units: [], diagnostics: [] } };
+    const requests = mockApi([
+      {
+        method: "POST",
+        path: `/api/gitlab/connections/${CONNECTION}/projects/1234/xml-mapping-preview`,
+        body: preview,
+      },
+    ]);
+    const { json, exitCode } = await gitlab(
+      "xml-mapping-preview",
+      "--connection-id",
+      CONNECTION,
+      "--project-id",
+      "1234",
+      "--ref",
+      "main",
+      "--path",
+      "strings.xml",
+      "--xml-mapping",
+      JSON.stringify(xmlMapping),
+    );
+    expect(exitCode).toBe(0);
+    expect(json).toEqual({ data: preview });
+    expect(requests[0].body).toEqual({ ref: "main", path: "strings.xml", xmlMapping });
+  });
+});

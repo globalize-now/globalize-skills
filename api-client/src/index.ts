@@ -45,6 +45,8 @@ export {
   reorderPattern,
   bulkCreatePatterns,
   setPatternPathLocale,
+  type PatternInput,
+  type PatternOptions,
 } from "./commands/patterns.js";
 export { FILE_FORMATS, type FileFormat } from "./file-formats.js";
 
@@ -125,6 +127,9 @@ export {
 export {
   previewWorkflowSetup,
   setUpWorkflow,
+  setUpUploadWorkflow,
+  publishUploadWorkflow,
+  setUploadXmlMapping,
   listWorkflows,
   getWorkflow,
   getWorkflowVersion,
@@ -141,6 +146,8 @@ export {
   type StartWorkflowRunBody,
   type RunDelivery,
   type WorkflowRun,
+  type UploadSetupBody,
+  type XmlMapping,
 } from "./commands/workflows.js";
 
 // Namespaces
@@ -181,6 +188,7 @@ export {
   listGithubRepos,
   listGithubBranches,
   detectGithubRepo,
+  previewGithubXmlMapping,
 } from "./commands/github.js";
 
 // GitLab
@@ -192,4 +200,5 @@ export {
   listGitlabProjects,
   listGitlabProjectBranches,
   detectGitlabProject,
+  previewGitlabXmlMapping,
 } from "./commands/gitlab.js";
