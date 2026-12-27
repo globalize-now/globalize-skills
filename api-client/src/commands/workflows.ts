@@ -219,7 +219,7 @@ function parsePatterns(value: string): WorkflowSetupPattern[] {
     throw new Error(`Invalid JSON for --patterns: ${value}`);
   }
   if (!Array.isArray(parsed)) {
-    throw new Error('--patterns must be a JSON array of {"pattern", "format", "pathLocales"?} objects');
+    throw new Error('--patterns must be a JSON array of {"pattern", "format", "pathLocales"?, "options"?} objects');
   }
   return parsed as WorkflowSetupPattern[];
 }
@@ -287,7 +287,8 @@ function withSetupOptions(cmd: Command): Command {
     )
     .option(
       "--patterns <json>",
-      'Patterns in place of detection\'s, as a JSON array: [{"pattern":"locales/{locale}.json","format":"json-flat","pathLocales":{"pt-BR":"pt_BR"}}]',
+      'Patterns in place of detection\'s, as a JSON array: [{"pattern":"locales/{locale}.json","format":"json-flat","pathLocales":{"pt-BR":"pt_BR"}}]. ' +
+        'Format options go in "options"; an xml pattern requires {"options":{"xmlMapping":{"rules":[...]}}}',
     )
     .option("--source-language <locale>", "Source language in place of the detected one")
     .option("--target-languages <list>", "Target languages in place of the detected ones, comma-separated")

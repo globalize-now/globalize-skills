@@ -2,9 +2,21 @@ import { Command, Option } from "commander";
 import type { ApiClient } from "../client.js";
 import { apiError } from "../client.js";
 import { output, outputError, type OutputOptions } from "../format.js";
-import type { FileFormat } from "../file-formats.js";
+import type { PatternInput } from "./patterns.js";
 
 type ClientFactory = () => Promise<ApiClient>;
+
+function parseJsonArrayFlag<T>(flag: string, value: string | undefined): T[] | undefined {
+  if (value === undefined) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new Error(`Invalid JSON for ${flag}`);
+  }
+  if (!Array.isArray(parsed)) throw new Error(`${flag} must be a JSON array`);
+  return parsed as T[];
+}
 
 export async function listRepositories(client: ApiClient, projectId: string) {
   const { data, error, response } = await client.GET("/api/repositories", {
@@ -21,10 +33,7 @@ export async function createRepository(
     gitUrl: string;
     provider: "github" | "gitlab";
     branches?: string[];
-    patterns?: {
-      pattern: string;
-      fileFormat: FileFormat;
-    }[];
+    patterns?: Pick<PatternInput, "pattern" | "fileFormat" | "options">[];
     /**
      * Per-language on-disk spellings for a pattern's `{locale}` segment, for
      * layouts whose directory names diverge from the BCP-47 language code —
@@ -154,7 +163,10 @@ export function register(group: Command, getClient: ClientFactory): void {
     .requiredOption("--git-url <url>", "Git repository URL")
     .addOption(new Option("--provider <provider>", "Git provider").choices(["github", "gitlab"]).makeOptionMandatory())
     .option("--branches <branches...>", "Branches to track")
-    .option("--patterns <json>", "Patterns as JSON array of {pattern, fileFormat}")
+    .option(
+      "--patterns <json>",
+      'Patterns as JSON array of {pattern, fileFormat, options?}; xml needs options {"xmlMapping":{...}}',
+    )
     .option("--path-locales <json>", "Path-locale overrides as JSON array of {pattern, locale, pathLocale}")
     .option("--github-installation-id <id>", "GitHub App installation ID")
     .option("--gitlab-connection-id <id>", "GitLab connection UUID")
@@ -163,24 +175,20 @@ export function register(group: Command, getClient: ClientFactory): void {
     .action(async (cmdOpts, cmd) => {
       const opts: OutputOptions = cmd.optsWithGlobals();
       try {
+        const body: Parameters<typeof createRepository>[1] = {
+          projectId: cmdOpts.projectId,
+          gitUrl: cmdOpts.gitUrl,
+          provider: cmdOpts.provider,
+          branches: cmdOpts.branches,
+          patterns: parseJsonArrayFlag("--patterns", cmdOpts.patterns),
+          pathLocales: parseJsonArrayFlag("--path-locales", cmdOpts.pathLocales),
+          githubInstallationId: cmdOpts.githubInstallationId,
+          gitlabConnectionId: cmdOpts.gitlabConnectionId,
+          importMode: cmdOpts.importMode,
+          importScope: cmdOpts.importScope,
+        };
         const client = await getClient();
-        const patterns = cmdOpts.patterns ? JSON.parse(cmdOpts.patterns) : undefined;
-        const pathLocales = cmdOpts.pathLocales ? JSON.parse(cmdOpts.pathLocales) : undefined;
-        output(
-          await createRepository(client, {
-            projectId: cmdOpts.projectId,
-            gitUrl: cmdOpts.gitUrl,
-            provider: cmdOpts.provider,
-            branches: cmdOpts.branches,
-            patterns,
-            pathLocales,
-            githubInstallationId: cmdOpts.githubInstallationId,
-            gitlabConnectionId: cmdOpts.gitlabConnectionId,
-            importMode: cmdOpts.importMode,
-            importScope: cmdOpts.importScope,
-          }),
-          opts,
-        );
+        output(await createRepository(client, body), opts);
       } catch (e) {
         outputError(e, opts);
       }

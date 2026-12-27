@@ -73,6 +73,11 @@ describe("workflows preview-setup", () => {
 
     const patterns = [
       { pattern: "_locales/{locale}/messages.json", format: "chrome-messages", pathLocales: { "pt-BR": "pt_BR" } },
+      {
+        pattern: "res/{locale}/strings.xml",
+        format: "xml",
+        options: { xmlMapping: { rules: [{ entry: "/resources/string", key: "@name", text: "." }] } },
+      },
     ];
     const { json, exitCode } = await workflows(
       "preview-setup",
