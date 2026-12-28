@@ -1,6 +1,6 @@
 # @globalize-now/cli-client
 
-CLI and TypeScript library for the [Globalize](https://globalize.now) translation platform. Manage translation projects, languages, glossaries, style guides, and more from the command line or programmatically.
+CLI and TypeScript library for the [Globalize](https://globalize.now) translation platform. Set up a Workflow that translates the locale files in your GitHub or GitLab (gitlab.com) repository, start and follow its runs, and manage target languages, glossaries, style guides, and more from the command line or programmatically.
 
 ## Installation
 
@@ -64,18 +64,35 @@ Global options:
 ### Examples
 
 ```bash
-# List all projects
-globalise-now-cli projects list
+# Find the GitHub App installation that can see your repository
+# (none yet? `globalise-now-cli github install` connects one)
+globalise-now-cli github installations
 
-# Create a project with English source and French/German targets
-globalise-now-cli projects create "My App" en fr,de
+# Preview a Workflow for the repository: detects its locale files and languages, writes nothing
+globalise-now-cli workflows preview-setup --installation-id 12345 --repository acme/web
 
-# Connect a git repository
-globalise-now-cli repositories create <project-id> https://github.com/org/repo github
+# Publish what the preview proposed, with the previewHash it answered
+globalise-now-cli workflows setup --installation-id 12345 --repository acme/web --preview-hash <hash>
+
+# Start a run (spends credits), then follow it to its pull request
+globalise-now-cli workflows runs start --workflow-id <workflow-id>
+globalise-now-cli workflows runs get --id <run-id>
+
+# Change the target languages
+globalise-now-cli workflows languages --id <workflow-id> --target-languages fr,de,ja
 
 # Add a glossary entry: the preferred term, a spelling to avoid, and its translations
 globalise-now-cli glossaries add-term --id <glossary-id> --source-term "Sign up" --source-locale en \
   --forbid "Signup" --target "fr=S'inscrire" --target "de=Registrieren"
+```
+
+[Workflows](#workflows) covers the setup options, GitLab, and reading a run's result.
+
+For a repository an existing Project already translates:
+
+```bash
+globalise-now-cli projects list
+globalise-now-cli projects get --id <project-id>
 ```
 
 ### Glossaries and assets
@@ -146,15 +163,28 @@ Every request sends `User-Agent: globalize-cli-client/<version>`.
 All CLI commands are also available as typed functions:
 
 ```typescript
-import { createApiClient, listProjects, createProject } from "@globalize-now/cli-client";
+import {
+  createApiClient,
+  resolveAuth,
+  previewWorkflowSetup,
+  setUpWorkflow,
+  startWorkflowRun,
+  type WorkflowSetupBody,
+} from "@globalize-now/cli-client";
 
-const client = createApiClient("glb_your_api_key");
+// Your API key, from GLOBALIZE_API_KEY or ~/.globalize/config.json
+const { apiKey, apiUrl } = await resolveAuth();
+const client = createApiClient(apiKey, apiUrl);
 
-// List projects
-const projects = await listProjects(client);
+// Preview a Workflow for a GitHub repository (writes nothing)
+const repository: WorkflowSetupBody = { installationId: 12345, repository: "acme/web" };
+const preview = await previewWorkflowSetup(client, repository);
 
-// Create a project
-const project = await createProject(client, "My App", "en", ["fr", "de"]);
+if (preview.ready) {
+  // Publish what the preview proposed, then start its first run (spends credits)
+  const workflow = await setUpWorkflow(client, { ...repository, previewHash: preview.previewHash });
+  const run = await startWorkflowRun(client, workflow.id);
+}
 ```
 
 ### Exports
