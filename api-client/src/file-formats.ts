@@ -22,6 +22,7 @@ export const FILE_FORMATS = [
   "android-strings",
   "chrome-messages",
   "wxt-i18n",
+  "fluent",
   "html",
   "markdown",
 ] as const satisfies readonly FileFormat[];

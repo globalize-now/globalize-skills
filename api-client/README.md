@@ -86,6 +86,8 @@ globalise-now-cli glossaries add-term --id <glossary-id> --source-term "Sign up"
   --forbid "Signup" --target "fr=S'inscrire" --target "de=Registrieren"
 ```
 
+By default the first run translates every string afresh and writes over the translations already in your target files. To keep them, pass `--import reviewed` or `--import translated` to both `preview-setup` and `setup`.
+
 [Workflows](#workflows) covers the setup options, GitLab, and reading a run's result.
 
 For a repository an existing Project already translates:
@@ -176,8 +178,9 @@ import {
 const { apiKey, apiUrl } = await resolveAuth();
 const client = createApiClient(apiKey, apiUrl);
 
-// Preview a Workflow for a GitHub repository (writes nothing)
-const repository: WorkflowSetupBody = { installationId: 12345, repository: "acme/web" };
+// Preview a Workflow for a GitHub repository (writes nothing). `import: "reviewed"` keeps the
+// translations already in the target files; the default, "ignore", translates every string afresh
+const repository: WorkflowSetupBody = { installationId: 12345, repository: "acme/web", import: "reviewed" };
 const preview = await previewWorkflowSetup(client, repository);
 
 if (preview.ready) {
